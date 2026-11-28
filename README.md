@@ -39,7 +39,7 @@ The broader objective is to understand how hardware and software work together t
 | Lab 4 – Ph-UI!!! | Sensor integration, physical actuation, and interactive prototyping | [View Lab](Lab%204/) |
 | Lab 5 – Observant Systems | Sensing, machine perception, and local AI experimentation | [View Lab](Lab%205/) |
 | Lab 6 – Little Interactions Everywhere | Distributed interaction over MQTT: a three-player mouse game (group project) | [View Lab](Lab%206/) |
-| Final Project | Upcoming | — |
+| Final Project – Porchlight Concierge | An edge-AI doorbell that resolves routine visits on its own (in progress) | [View Project](Final%20Project/) |
 
 ## Featured Prototype: Thirst Nudge
 
