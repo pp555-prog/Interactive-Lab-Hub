@@ -2,15 +2,102 @@
 
 **Pablo Peñalba Lázaro · individual final project**
 
-**AI disclosure:** I designed Porchlight Concierge and direct all the work. Claude Code helps me refine the proposal, set up the Pi, write and debug the code, and draft this documentation.
+**AI disclosure:** I designed Porchlight Concierge and direct all the work. Claude Code helps me refine the design, set up the Pi, write and debug the code, and draft this documentation.
 
-A video doorbell only helps when the homeowner answers. Porchlight Concierge resolves routine visits on its own: the visitor presses the button and says why they are there, the device understands the request, answers with instructions the homeowner set in advance, asks a follow-up question when it needs one, and sends the homeowner a one-line summary.
+"Porchlight" is the name of my edge-AI doorbell concept; this project builds its visitor-facing side. I am responsible for the interaction design, hardware and software integration, the AI pipeline, user testing and documentation.
+
+## The big idea
+
+**The problem.** A video doorbell lets the homeowner see and talk to a visitor, but only if the homeowner answers. When they are working, asleep or away, the visit stalls: the courier guesses where to leave the package, the friend who arrived early waits, and the homeowner gets a "motion detected" alert that says nothing useful.
+
+**The idea.** A doorbell that resolves routine visits on its own. It notices the visitor, lights up and greets them; the visitor says why they are there. The device understands the request, answers with instructions the homeowner set in advance, asks a follow-up question when it needs one, and sends the homeowner a one-line summary of what happened.
+
+**Primary scenario: a delivery.**
+
+| Visitor | Doorbell | Homeowner summary |
+|---|---|---|
+| Walks up; the light turns on and the doorbell says "Hi, how can I help?" The courier says "I've got a package for 4B, it needs a signature." | "They can't come to the door right now. Please leave it behind the planter on the left, and I'll let them know." | *2:14 pm: delivery, signature requested, told to leave behind the planter.* |
+
+The same loop covers a guest arriving early, a visitor leaving a message, and someone the device should politely decline (sales).
 
 **Central question:** can a doorbell resolve a routine visit, such as a delivery or a message, from start to finish without the homeowner, in a way a first-time visitor understands within seconds, while every answer stays within rules the homeowner set?
 
-**Design principle:** the model understands, the rules decide, the template speaks. The language model only turns what the visitor said into a structured request; every answer comes from a house-rules file and fixed safety rules in code.
+## Why this follows from my labs
 
-Full proposal: [proposal.pdf](proposal.pdf)
+- **Lab 3 (Camera Assistant)** worked but was too slow: 9.9 of the 12.0 seconds between the end of speech and the reply were spent waiting for the human wizard. This project replaces the wizard with an autonomous policy.
+- **Lab 3 acting-out** showed that voice alone confused people about when to talk. That is where the listening light and the state screen come from.
+- **Lab 5 (Quiet Coyote)** showed that a small language model writes fluent, confident and wrong answers: 0 of 6 factual answers were correct. My fix there, *the facts never come from the model*, is the core of this design.
+- **Lab 5 user testing** showed that people get frustrated when they cannot tell the device misheard them. The read-back fix ("Alarm set for 7:15 in the morning. Say no to change it.") carries over.
+- **Lab 6 (MQTT)** gives me the messaging layer for the homeowner summary.
+
+## Design principle: the model understands, the rules decide, the template speaks
+
+| 1 · Model | 2 · Rules | 3 · Template |
+|---|---|---|
+| **Understands.** Cloud LLM with structured (JSON) output | **Decide.** House-rules file plus fixed safety rules in code | **Speaks.** Piper TTS, USB speaker, Mini PiTFT state screen |
+
+The language model never makes up an instruction. It does one job: turn what the visitor said into a structured request, for example `{"intent": "delivery", "needs_signature": true, "unit": "4B"}`, or report that it is unsure. The answer comes from a **house-rules file** the homeowner edits:
+
+| Intent | What the device does |
+|---|---|
+| Package drop-off | Gives the homeowner's drop-off instruction |
+| Signature required | Says no one can sign right now, gives the drop-off instruction, flags the summary as "signature requested" |
+| Message for the homeowner | Records the message, reads it back, confirms it was sent |
+| Expected guest / early arrival | Gives the homeowner's guest instruction ("They'll be out in about 10 minutes") |
+| Asking for the homeowner by name | Offers to take a message |
+| Sales / solicitation | Politely declines |
+| Unclear | Asks one clarifying question, then falls back to taking a message |
+
+Visitors can say anything, but every answer stays bounded and safe, and every answer can be traced to a rule, which makes the system testable.
+
+## Safety and privacy rules (fixed in code, not left to the model)
+
+- **Never reveal that no one is home.** The device says "They can't come to the door right now", never "They're away."
+- **Never grant access** or make commitments on the homeowner's behalf (no door codes, no "come in").
+- **No identity recognition.** The device does not identify people from their face or voice; it only uses what the visitor says.
+- **The camera senses, the microphone waits.** The camera detects presence locally; nothing is recorded and frames stay on the device. The microphone opens only after the device has greeted the visitor and the light shows it is listening, never all the time.
+- **Only the summary leaves the house.** Text summaries go to the homeowner; audio and video are not uploaded. The transcript goes to the cloud model only for interpretation.
+
+## Interaction design: no button needed
+
+The visitor has never seen this device and will use it once, so it has to explain itself within seconds. The first design asked the visitor to press a button; I replaced that with presence detection and a light, so the device starts the conversation. The button stays as a fallback.
+
+1. **Notice.** The camera's person detection sees someone come close and stay for about 1–2 seconds. The size of the person's box stands in for distance, and the dwell time filters out people walking past.
+2. **Invite.** The light ring turns on and the screen says the device is listening. The light is now the main signal, so it must be clearly visible in daylight.
+3. **Greet and take turns.** The device says "Hi, how can I help?" and the light switches to its listening color. The visitor's turn ends after **1.5 s of silence** (the threshold that felt natural in Lab 3), then THINKING, then SPEAKING.
+4. **Wait without awkward silence.** As soon as the visitor stops talking, the device says a short acknowledgement ("Got it…").
+5. **Recover.** Critical details (unit numbers, names, messages) are read back with "Is that right?". If the device fails twice, it falls back to taking a message, so every visit ends with something useful.
+6. **End cleanly.** The VCNL4040 proximity sensor on the faceplate (reliable up to about 20 cm) and the camera tell whether the visitor is still there. A courier who drops the package and leaves still produces a summary.
+
+**Fallback trigger: the button.** If presence detection misses someone, or proves unreliable at the door, the visitor can press the Qwiic button to start the same conversation.
+
+**Main risk: false triggers.** Neighbors walking by, someone standing nearby on the phone, or a passing car could wake the device. Calibrating the distance and dwell thresholds at my door (Phase 2) and counting false triggers in user testing (Phase 4) address it.
+
+## Technical approach
+
+| Layer | Implementation | Evidence from my labs |
+|---|---|---|
+| Presence | YOLO person detection on the Pi (box size as a proxy for distance, plus a dwell time); VCNL4040 for "someone is at the device" | Lab 5: yolo26n (NCNN) at 66–173 ms on the Pi CPU; Lab 4: VCNL4040 tested |
+| Invitation | NeoPixel light ring and Mini PiTFT state screen; Qwiic button as the fallback trigger | Lab 3: button and screen verified |
+| Input | USB microphone, Silero VAD at 1.5 s | Lab 3: verified |
+| Speech recognition | Whisper tiny.en on the device | Lab 3: 1.34 s for a 10 s clip, same accuracy as base.en |
+| Understanding | Fast cloud LLM with structured (JSON) output; keyword matching as the offline fallback | Lab 5: the local 0.6–0.8B models were not reliable enough |
+| Decision | House-rules file plus fixed safety rules in code | Lab 5: facts come from code, not the model |
+| Output | Piper TTS, USB speaker, Mini PiTFT state screen | Lab 3: verified |
+| Homeowner | MQTT, then a laptop or phone page showing the visit log and summaries | Lab 6 |
+
+**Latency target:** under **4 s** from the visitor's last word to the first audible reply, with the acknowledgement playing well before that (Lab 3 baseline: 12 s). Estimated budget: 1.5 s silence threshold + about 1.3 s speech recognition + about 1 s cloud model + about 0.3 s first TTS audio. I will measure the real latency rather than assume it.
+
+## What success looks like (measured in Phase 4)
+
+| Measure | How |
+|---|---|
+| Discoverability | First-time visitors start talking without instructions (time from the greeting to their first words) |
+| False triggers | How often the device wakes for someone who is not visiting |
+| Task success | The visitor ends up with the right instruction for their scenario card, and the homeowner summary matches what happened |
+| Latency | End of speech to first audio, measured from video rather than software timestamps |
+| Recovery | How often a misrecognition was caught by a read-back versus produced a wrong answer |
+| Safety | Zero answers that reveal the home is empty or step outside the house rules, including when testers try to make the device do so |
 
 ## Parts
 
@@ -22,14 +109,13 @@ Reviewed against my parts inventory from Labs 2 to 5.
 |---|---|---|
 | Computer | Raspberry Pi 5 (8 GB), 27 W power supply | Working |
 | Storage | New 64 GB microSD card | Flashed 2026-11-28 (Raspberry Pi OS 64-bit); boots, no card errors |
-| Presence (approach) | Logitech C270 webcam | Used in Labs 3 and 5 (YOLO person detection) |
-| Presence (at the button) | VCNL4040 proximity sensor | Tested in Lab 4; reliable up to about 20 cm, so it suits "someone is standing at the button", not detecting an approach |
-| Button and listening light | SparkFun Qwiic Button, green LED (0x6f) | Used in Lab 3 |
-| Second button (optional) | SparkFun Qwiic Button, red LED | Owned, untested; needs a different I2C address |
+| Presence (approach) | Logitech C270 webcam | Used in Labs 3 and 5 (person detection) |
+| Presence (at the device) | VCNL4040 proximity sensor | Tested in Lab 4; reliable up to about 20 cm |
+| Fallback trigger | SparkFun Qwiic Button, green LED (0x6f) | Used in Lab 3 |
 | Microphone | Separate USB microphone; webcam microphone as backup | Used in Labs 3 and 5 |
 | Speaker | Mini USB speaker | Used in Labs 3 and 5 |
 | State screen | Adafruit Mini PiTFT 135x240 | Used in Labs 2 to 5 |
-| Status light options | NeoPixel built into the rotary encoder; Qwiic OLED 128x32 | Owned, untested |
+| Light to test first | NeoPixel built into the rotary encoder; Qwiic OLED 128x32 | Owned, untested |
 | Wiring | Qwiic SHIM, Qwiic cable kit, breadboard | Owned; the SHIM gives a Qwiic port while the Mini PiTFT covers the header |
 | Monitor fallback | Micro HDMI cable | In the kit |
 
@@ -37,8 +123,8 @@ Reviewed against my parts inventory from Labs 2 to 5.
 
 | Need | Plan |
 |---|---|
+| A light ring bright enough for daylight | Now the main signal; test the encoder's NeoPixel first, then buy a small NeoPixel ring |
 | Active cooler | It was in the "on hold" part of the kit; confirm whether I have it |
-| A status light bright enough for daylight | Test the button LED and the encoder's NeoPixel first; buy a small NeoPixel ring only if both are too dim |
 | Enclosure / faceplate | Adapt the Lab 5 parametric CAD (`Lab 5/cad/enclosure.py`); 3D print at the MakerLAB |
 | Mock door frame | Foam board or cardboard |
 | Cloud language model access | API key, kept out of the repository |
@@ -49,10 +135,23 @@ Reviewed against my parts inventory from Labs 2 to 5.
 | Phase | Work | Status |
 |---|---|---|
 | 0 | Rebuild the platform: new card, setup script, image backup, laptop fallback | Card flashed and checked; setup script and backup to do |
-| 1 | Scenario cards, house-rules file, dialogue per intent, Wizard-of-Oz pilot, storyboard and Verplank diagram | Next |
-| 2 | Hardware and perception: button, LED, screen, microphone, speaker, camera; approach-and-dwell trigger; mock door frame | |
-| 3 | Autonomous dialogue: speech recognition, intent extraction, house rules, read-back, safety rules, MQTT summaries, unit tests | |
-| 4 | User testing with 5 to 8 first-time visitors; "device speaks first" vs "visitor presses the button" | |
-| 5 | Live demo and documentation | |
+| 1 | Scenario cards, house-rules file, dialogue per intent, Wizard-of-Oz pilot with 2–3 people, storyboard and Verplank diagram | Next |
+| 2 | Hardware and perception: camera trigger with distance and dwell, light ring, screen, microphone, speaker, fallback button; calibrate at my door; mock door frame | |
+| 3 | Autonomous dialogue: speech recognition, intent extraction, house rules, read-back, safety rules, MQTT summaries, unit tests that run visitor transcripts through the policy (including attempts to trick it) | |
+| 4 | User testing with 5–8 first-time visitors acting out 2–3 scenario cards each; video for latency and discoverability; revise and retest with at least 2 people | |
+| 5 | Live demo (a courier with a signature-required package, then a visitor leaving a message, with the summary on a second screen) and documentation | |
 
-The proposal's week dates assumed earlier progress; the dates will be adjusted to the actual demo deadline.
+The dates will be set against the actual demo deadline.
+
+## Fallback plan
+
+| Risk | Fallback |
+|---|---|
+| Pi failure or storage corruption (already happened) | Setup script plus image backup; run the same Python pipeline on a laptop with the USB peripherals |
+| Cloud model too slow or offline | Local keyword matching for the same intents; the house rules and templates do not change |
+| Speech recognition errors | Read-back plus one clarifying question; after two failures, take a message |
+| Presence detection unreliable or too many false triggers | The button becomes the trigger; the camera is used only to make the summary more useful |
+| Too many intents to handle well | Narrow to two: delivery instructions and taking a message |
+| Autonomy not ready by the demo | Run the Lab 3 wizard controller in "suggest and auto-approve" mode and report it honestly as partially automated |
+
+**Minimum viable prototype:** a visitor walks up and is greeted (or presses the button), says why they are there, and the device chooses the correct house rule for a delivery or a message, reads back the key detail, answers with no human involved, and the homeowner receives an accurate text summary.
