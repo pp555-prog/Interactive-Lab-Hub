@@ -1,0 +1,25 @@
+# Porchlight house rules: the homeowner edits this file.
+# Every instruction the doorbell gives comes from here or from the fixed
+# safety replies in policy.py. The model never writes an instruction.
+# Wording rules are checked when the file loads: an instruction that says the
+# home is empty, grants access, or promises a time back is rejected.
+
+# Names visitors may ask for (lowercase match). Keep first names only.
+household: ["pablo"]
+
+# The address the doorbell belongs to, used to catch wrong-address deliveries.
+unit: "4B"
+
+delivery:
+  # Where packages go. Completes the sentence "Please leave it ...".
+  drop_off: "on the package spot below the doorbell"
+  # Said when the courier asks for a signature.
+  signature: "No one can come to the door to sign right now."
+
+guest:
+  # Names of guests the homeowner is expecting today (lowercase).
+  expected: ["daniel"]
+  instruction: "They know you're coming and will be out in about ten minutes."
+
+sales:
+  reply: "Thanks, but they're not interested. Have a good day."
