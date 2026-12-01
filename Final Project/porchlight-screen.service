@@ -1,0 +1,13 @@
+[Unit]
+Description=Porchlight status screen (Mini PiTFT)
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/porchlight
+ExecStart=/home/pi/porchlight/.venv/bin/python -m porchlight.screen
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
