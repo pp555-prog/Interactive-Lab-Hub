@@ -1,0 +1,2 @@
+# Model weights and exports are downloaded by setup_pi.sh; never commit them.
+models/

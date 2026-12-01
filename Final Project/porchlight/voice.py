@@ -38,6 +38,16 @@ def find_device(sd, names, kind):
     return None
 
 
+def set_speaker_volume(percent=100, card="UACDemoV10"):
+    """The USB speaker boots at 40% (about -17 dB), too quiet at a door. Best effort."""
+    import subprocess
+    try:
+        subprocess.run(["amixer", "-q", "-c", card, "sset", "PCM", f"{percent}%", "unmute"],
+                       check=False, timeout=5, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 class Voice:
     def __init__(self, input_device=None, output_device=None, silence=1.5, on_state=None):
         import numpy as np
@@ -51,6 +61,7 @@ class Voice:
         if self.input is None or self.output is None:
             raise RuntimeError(f"USB mic or speaker not found (input={self.input}, output={self.output}); "
                                "run python -m porchlight.voice --devices")
+        set_speaker_volume()
         self.silence = silence
         self.on_state = on_state or (lambda state: None)
         self.input_rate = 16000

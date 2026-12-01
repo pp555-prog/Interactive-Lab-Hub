@@ -26,6 +26,11 @@ venv)
   [ -f "$MODELS/silero_vad.onnx" ] || curl -fsSL -o "$MODELS/silero_vad.onnx" \
     https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
   "$VENV/bin/python" -c "from faster_whisper import WhisperModel; WhisperModel('tiny.en', device='cpu', compute_type='int8')"
+  # Vision models: MediaPipe hand landmarker, YOLO26n exported to NCNN (as in Lab 5).
+  [ -f "$MODELS/hand_landmarker.task" ] || curl -fsSL -o "$MODELS/hand_landmarker.task" \
+    https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+  [ -d "$MODELS/yolo26n_ncnn_model" ] || ( cd "$MODELS" && "$VENV/bin/python" -c \
+    "from ultralytics import YOLO; YOLO('yolo26n.pt').export(format='ncnn', imgsz=320)" )
   echo "venv ready: $VENV"
   ;;
 system)
