@@ -115,3 +115,42 @@ def render(key, **values):
     for k, v in device_values.items():
         check_text(str(v), where=f"value {k}")
     return template.format(**values)
+
+
+# --- phrased replies (cloud) ------------------------------------------------------------
+# Lines whose exact wording matters are never reworded: the fixed safety replies, the
+# read-back of the visitor's own message, the homeowner's own sales reply, the ack.
+NEVER_PHRASE = {"access", "occupancy", "readback_message", "sales", "ack"}
+MAX_PHRASED = 220   # characters; a doorbell line should stay short
+_NUMBER = re.compile(r"\b\w*\d\w*\b")
+
+
+def accept_phrasing(key, line, alt, values=None):
+    """Return alt if it may replace the template line, else None.
+
+    alt must keep every number/unit and every name the line carries, add no new
+    number (no invented times or codes), keep "package spot" if the line has it,
+    ask a question exactly when the line does, stay short, and pass the same
+    forbidden-wording check as everything else the doorbell says.
+    """
+    if key in NEVER_PHRASE or not alt:
+        return None
+    alt = " ".join(alt.split())
+    if len(alt) > MAX_PHRASED:
+        return None
+    try:
+        check_text(alt, where=f"phrased {key}")
+    except UnsafeReply:
+        return None
+    low_line, low_alt = line.lower(), alt.lower()
+    if set(_NUMBER.findall(low_alt)) != set(_NUMBER.findall(low_line)):
+        return None
+    for v in (values or {}).values():
+        for word in re.findall(r"[A-Za-z0-9]+", str(v)):
+            if word[0].isupper() and len(word) > 1 and word.lower() not in low_alt and word.lower() in low_line:
+                return None
+    if "package spot" in low_line and "package spot" not in low_alt:
+        return None
+    if ("?" in line) != ("?" in alt):
+        return None
+    return alt

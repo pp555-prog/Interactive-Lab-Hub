@@ -2,3 +2,5 @@
 models/
 # Visit summaries can hold visitors' messages: keep them on the Pi.
 visits.jsonl
+# API keys for Claude and ElevenLabs: only on the Pi.
+secrets.env

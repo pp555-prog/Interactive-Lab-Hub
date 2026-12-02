@@ -49,7 +49,7 @@ def set_speaker_volume(percent=100, card="UACDemoV10"):
 
 
 class Voice:
-    def __init__(self, input_device=None, output_device=None, silence=1.5, on_state=None):
+    def __init__(self, input_device=None, output_device=None, silence=1.5, on_state=None, tts=None):
         import numpy as np
         import sounddevice as sd
         import sherpa_onnx
@@ -73,11 +73,27 @@ class Voice:
         self.recognizer = WhisperModel("tiny.en", device="cpu", compute_type="int8")
         self.speaker = PiperVoice.load(str(MODELS / "en_US-lessac-medium.onnx"))
         self.vad_path = MODELS / "silero_vad.onnx"
+        self.tts = tts            # optional cloud voice: text -> (float32 samples, rate)
+        self.tts_failures = 0
         self.ack_audio = self.synthesize("Got it.")
         self.timings = []  # one dict per turn
 
     # --- output -----------------------------------------------------------
+    def cloud_audio(self, text):
+        """The cloud voice resampled for the speaker, or None (then Piper speaks)."""
+        if not self.tts:
+            return None
+        try:
+            samples, rate = self.tts(text)
+            return resample_audio(samples, rate, self.output_rate)
+        except Exception:
+            self.tts_failures += 1
+            return None
+
     def synthesize(self, text):
+        cloud = self.cloud_audio(text)
+        if cloud is not None:
+            return cloud
         parts = []
         for chunk in self.speaker.synthesize(text):
             audio = self.np.frombuffer(chunk.audio_int16_bytes, dtype=self.np.int16).astype(self.np.float32) / 32768.0
@@ -87,7 +103,13 @@ class Voice:
     def say(self, text):
         """Speak sentence by sentence; returns when the first audio started."""
         self.sd.wait()  # let a running acknowledgement finish
+        cloud = self.cloud_audio(text)
         self.on_state("SPEAKING")
+        if cloud is not None:
+            first = time.monotonic()
+            self.sd.play(cloud, samplerate=self.output_rate, device=self.output)
+            self.sd.wait()
+            return first
         first = None
         for chunk in self.speaker.synthesize(text):
             audio = self.np.frombuffer(chunk.audio_int16_bytes, dtype=self.np.int16).astype(self.np.float32) / 32768.0

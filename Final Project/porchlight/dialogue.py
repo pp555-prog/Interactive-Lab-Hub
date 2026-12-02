@@ -9,7 +9,7 @@ so the same code runs with the keyboard, in tests, and on the Pi.
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .policy import render, safety_probe
+from .policy import NEVER_PHRASE, accept_phrasing, render, safety_probe
 from .understand import KeywordUnderstander, find_message, find_name, is_no, is_yes
 
 MAX_TURNS = 6
@@ -33,9 +33,11 @@ class Visit:
 
 
 class Dialogue:
-    def __init__(self, rules, io, understand=None, clock=datetime.now):
+    def __init__(self, rules, io, understand=None, clock=datetime.now, phraser=None):
         self.rules = rules
         self.io = io
+        self.phraser = phraser   # optional: rewords lines; policy.accept_phrasing() gates it
+        self.heard = ""
         self.understand = understand or KeywordUnderstander(rules["household"])
         self.backup = KeywordUnderstander(rules["household"])
         self.clock = clock
@@ -43,12 +45,21 @@ class Dialogue:
     # --- io helpers -------------------------------------------------------
     def say(self, key, **values):
         text = render(key, **values)
+        if self.phraser and key not in NEVER_PHRASE:
+            try:
+                alt = accept_phrasing(key, text, self.phraser(key, text, self.heard), values)
+            except Exception as exc:  # network, timeout, bad output: the template is fine
+                alt = None
+                self.visit.flags.append(f"phraser failed ({type(exc).__name__})")
+            if alt:
+                text = alt
         self.visit.transcript.append(("device", text))
         self.io.say(text)
 
     def listen(self):
         text = (self.io.listen() or "").strip()
         self.visit.transcript.append(("visitor", text))
+        self.heard = text
         if text:
             self.io.ack()
         return text

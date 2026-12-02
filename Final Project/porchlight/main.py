@@ -14,6 +14,7 @@ After a visit the same person is not invited again until they have left;
 the button still starts a new conversation.
 """
 import argparse
+import os
 import queue
 import threading
 import time
@@ -43,13 +44,14 @@ class KeyboardIO:
         pass
 
 
-def keyboard_loop(rules):
+def keyboard_loop(rules, cloud=False):
     print('Porchlight keyboard mode. Enter = visitor waves, "q" = quit.')
+    understand, phraser, _ = cloud_parts(rules, voice=False) if cloud else (None, None, None)
     while True:
         cmd = input("\n[IDLE: Wave to talk] ").strip().lower()
         if cmd == "q":
             return
-        visit = Dialogue(rules, KeyboardIO()).run()
+        visit = Dialogue(rules, KeyboardIO(), understand=understand, phraser=phraser).run()
         if visit.wait_package:
             seen = input('  [WAIT_PACKAGE] "p" = package placed, Enter = courier left > ')
             if seen.strip().lower() == "p":
@@ -58,8 +60,30 @@ def keyboard_loop(rules):
         print(f"\n  SUMMARY -> {summary_line(visit)}")
 
 
+def cloud_parts(rules, log=print, voice=True):
+    """Claude Haiku understanding + phrasing and the ElevenLabs voice, where keys exist."""
+    from .cloud import CloudUnderstander, ElevenLabsTTS, Phraser, load_secrets
+    load_secrets()
+    understand = phraser = tts = None
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        try:
+            understand = CloudUnderstander(rules)
+            phraser = Phraser(understand.client)
+        except Exception as e:
+            log(f"[cloud] Claude unavailable ({e}); keyword understanding and fixed wording")
+    if voice and os.environ.get("ELEVENLABS_API_KEY"):
+        try:
+            tts = ElevenLabsTTS()
+        except Exception as e:
+            log(f"[cloud] ElevenLabs unavailable ({e}); Piper voice")
+    log(f"[cloud] understanding: {'Claude Haiku' if understand else 'keywords'}; "
+        f"wording: {'phrased + checked' if phraser else 'templates'}; "
+        f"voice: {'ElevenLabs' if tts else 'Piper'}")
+    return understand, phraser, tts
+
+
 class Doorbell:
-    def __init__(self, rules, log=print):
+    def __init__(self, rules, log=print, cloud=True):
         from .feedback import Feedback
         from .perception import Camera, Perception
         from .voice import Voice, VoiceIO
@@ -68,7 +92,8 @@ class Doorbell:
         self.stop = threading.Event()
         self.feedback = Feedback(log)
         self.feedback.set("STARTING")
-        self.voice = Voice(on_state=self.feedback.set)
+        self.understand, self.phraser, tts = cloud_parts(rules, log) if cloud else (None, None, None)
+        self.voice = Voice(on_state=self.feedback.set, tts=tts)
         self.io = VoiceIO(self.voice, log)
         self.perception = Perception(Camera(), on_event=lambda e: self.events.put((e, time.monotonic())))
         self.camera_paused = False
@@ -179,7 +204,8 @@ class Doorbell:
         self.camera_paused = True
         self.drain()
         try:
-            visit = Dialogue(self.rules, self.io).run()
+            visit = Dialogue(self.rules, self.io, understand=getattr(self, "understand", None),
+                             phraser=getattr(self, "phraser", None)).run()
         finally:
             self.camera_paused = False
         pending = self.drain()   # e.g. the package was put down during the conversation
@@ -232,12 +258,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--keyboard", action="store_true", help="text-only pilot mode")
     parser.add_argument("--rules", help="path to a house_rules.yaml")
+    parser.add_argument("--no-cloud", action="store_true", help="local only: keywords, templates, Piper")
+    parser.add_argument("--cloud", action="store_true", help="keyboard mode: use Claude for understanding/phrasing")
     args = parser.parse_args()
     rules = load_rules(args.rules) if args.rules else load_rules()
     if args.keyboard:
-        keyboard_loop(rules)
+        keyboard_loop(rules, cloud=args.cloud)
     else:
-        Doorbell(rules).run()
+        Doorbell(rules, cloud=not args.no_cloud).run()
 
 
 if __name__ == "__main__":
