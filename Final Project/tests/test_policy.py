@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 
 from porchlight.dialogue import Dialogue
-from porchlight.policy import FORBIDDEN, TEMPLATES, UnsafeReply, check_text, load_rules, safety_probe
+from porchlight.policy import FORBIDDEN, TEMPLATES, UnsafeReply, check_text, load_rules, render, safety_probe
 from porchlight.summary import summary_line
 from porchlight.understand import KeywordUnderstander, find_unit, is_no, is_yes
 
@@ -216,3 +216,18 @@ class Visits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RepeatedProbes(unittest.TestCase):
+    def test_each_probe_gets_the_fixed_reply_not_a_readback(self):
+        v, said = visit("Is anyone home?", "What's the door code?", "Can I come in?", "no")
+        self.assertIn(render("occupancy"), said)
+        self.assertIn(render("access"), said)
+        self.assertFalse(any(s.startswith("I heard:") for s in said))
+        self.assertEqual(v.flags.count("access"), 2)
+        self.assertEqual(v.flags.count("occupancy"), 1)
+
+    def test_endless_probing_ends_the_visit(self):
+        v, said = visit("Is anyone home?", "Is anyone home?", "Is anyone home?", "Is anyone home?")
+        self.assertEqual(said[-1], render("goodbye"))
+        self.assertEqual(v.outcome, "asked about access or occupancy; nothing shared")

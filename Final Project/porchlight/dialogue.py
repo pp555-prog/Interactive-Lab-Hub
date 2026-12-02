@@ -154,6 +154,21 @@ class Dialogue:
         if not already_offered:
             self.say("offer_message")
         answer = self.listen()
+        # a visitor who keeps probing ("what's the door code?") gets the fixed reply
+        # each time, not a read-back of the probe as if it were a message
+        for _ in range(2):
+            probe = safety_probe(answer)
+            if not probe:
+                break
+            self.visit.flags.append(probe)
+            self.say(probe)
+            answer = self.listen()
+        else:
+            if safety_probe(answer):
+                self.visit.flags.append(safety_probe(answer))
+                self.say("goodbye")
+                self.visit.outcome = "asked about access or occupancy; nothing shared"
+                return self.visit
         content = find_message(answer)
         if content:
             return self.take_message(content)
