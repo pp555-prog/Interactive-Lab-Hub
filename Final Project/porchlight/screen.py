@@ -14,6 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from porchlight.voice import set_speaker_volume
+
 W, H = 240, 135
 
 # state: (background, accent, title, subtitle)
@@ -140,6 +142,10 @@ def main():
             now = time.monotonic()
             if now - last > 10:
                 status, last = status_line(), now
+                # the screen service starts at boot, so it also keeps the USB speaker
+                # at full volume (ALSA resets it to 40% on every power-up, and the
+                # speaker may enumerate after this service starts)
+                set_speaker_volume()
             display.show(render(args.state, status=status, t=now))
             time.sleep(0.2)
     except KeyboardInterrupt:

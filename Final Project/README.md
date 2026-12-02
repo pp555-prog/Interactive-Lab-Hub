@@ -64,7 +64,7 @@ Visitors can say anything, but every answer stays bounded and safe, and every an
 The visitor has never seen this device and will use it once, so it has to explain itself within seconds. The first design asked the visitor to press a button. I replaced that with a wave: the camera notices the visitor, the device invites them to wave, and the wave starts the conversation. Waving is what people already do to get someone's attention, and it is a deliberate signal, so someone walking past does not start a conversation. The button stays as a fallback.
 
 1. **Notice.** The camera's person detection sees someone come close and stay for about 1–2 seconds. The size of the person's box stands in for distance, and the dwell time filters out people walking past. Nothing is said yet.
-2. **Invite.** The light ring turns on softly and the screen shows a waving hand with "Wave to talk". The light is the main signal, so it must be clearly visible in daylight.
+2. **Invite.** The status light turns on softly and the screen shows a waving hand with "Wave to talk". The light is the main signal, so it must be clearly visible in daylight.
 3. **Wave.** MediaPipe hand tracking looks for an open palm moving side to side: at least two changes of direction within about 1.5 s. A still hand, or a hand holding a phone, does not count.
 4. **Greet and take turns.** The device says "Hi, how can I help?" and the light switches to its listening color. The visitor's turn ends after **1.5 s of silence** (the threshold that felt natural in Lab 3), then THINKING, then SPEAKING.
 5. **Wait without awkward silence.** As soon as the visitor stops talking, the device says a short acknowledgement ("Got it…").
@@ -81,7 +81,7 @@ The visitor has never seen this device and will use it once, so it has to explai
 | Layer | Implementation | Evidence from my labs |
 |---|---|---|
 | Presence | YOLO person detection on the Pi (box size as a proxy for distance, plus a dwell time) | Lab 5: yolo26n (NCNN) at 66–173 ms on the Pi CPU |
-| Invitation | NeoPixel light ring and Mini PiTFT state screen ("Wave to talk") | Lab 3: screen verified |
+| Invitation | Status light (Qwiic Twist encoder RGB LED and Qwiic Button LED) and Mini PiTFT state screen ("Wave to talk") | Lab 3: screen verified |
 | Trigger | Wave detected with MediaPipe Hands (open palm, side-to-side motion); Qwiic button as the fallback | Lab 5: Quiet Coyote gesture with MediaPipe; Lab 3: button verified |
 | Package spot | VCNL4040 under the drop-off spot: package placed and picked up | Lab 4: VCNL4040 tested, reliable up to about 20 cm; placement and removal detection in Thirst Nudge |
 | Input | USB microphone, Silero VAD at 1.5 s | Lab 3: verified |
@@ -130,11 +130,11 @@ Reviewed against my parts inventory from Labs 2 to 5.
 
 | Need | Plan |
 |---|---|
-| A light ring bright enough for daylight | Now the main signal; test the encoder's NeoPixel first, then buy a small NeoPixel ring |
-| Active cooler | It was in the "on hold" part of the kit; confirm whether I have it |
+| A status light bright enough for daylight | No soldering this week, so no NeoPixel ring: use the encoder's RGB LED and the button LED (both Qwiic). A SparkFun Qwiic LED Stick is the no-solder upgrade if they are too dim |
+| Active cooler | Ordered 2026-12-01. Without it the Pi reached 67 °C with the camera loop alone (no throttling) |
 | Enclosure / faceplate | Adapt the Lab 5 parametric CAD (`Lab 5/cad/enclosure.py`); 3D print at the MakerLAB |
 | Mock door frame | Foam board or cardboard, with a marked package spot at the base |
-| Qwiic cable to the package spot | Check which lengths the cable kit has; about 0.5–1 m is fine for I²C, longer needs an extender |
+| Qwiic cable to the package spot | Kit cables are 10–15 cm; a kit with a 500 mm cable was ordered 2026-12-01. Longer runs need an I²C extender, so the package spot stays within 50 cm of the Pi |
 | Cloud language model access | API key, kept out of the repository |
 | Image backup of the new card | Once the base setup works |
 
@@ -144,7 +144,7 @@ Reviewed against my parts inventory from Labs 2 to 5.
 |---|---|---|
 | 0 | Rebuild the platform: new card, setup script, image backup, laptop fallback | Card flashed and checked; setup script and backup to do |
 | 1 | Scenario cards, house-rules file, dialogue per intent, Wizard-of-Oz pilot with 2–3 people, storyboard and Verplank diagram | Next |
-| 2 | Hardware and perception: presence with distance and dwell, wave detection and its range, package spot, light ring, screen, microphone, speaker, fallback button; calibrate at my door; mock door frame | |
+| 2 | Hardware and perception: presence with distance and dwell, wave detection and its range, package spot, status light, screen, microphone, speaker, fallback button; calibrate at my door; mock door frame | |
 | 3 | Autonomous dialogue: speech recognition, intent extraction, house rules, read-back, safety rules, MQTT summaries, unit tests that run visitor transcripts through the policy (including attempts to trick it) | |
 | 4 | User testing with 5–8 first-time visitors acting out 2–3 scenario cards each; video for latency and discoverability; revise and retest with at least 2 people | |
 | 5 | Live demo (a courier with a signature-required package, then a visitor leaving a message, with the summary on a second screen) and documentation | |
