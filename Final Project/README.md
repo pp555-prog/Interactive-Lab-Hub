@@ -10,7 +10,7 @@
 
 > **Work in progress.** The 3D-printed faceplate and package pad, the mock door and the final show come later. This section records what runs today and what I measured.
 
-**Video:** [Test session, 2 December 2026 (OneDrive)](ONEDRIVE_LINK) &nbsp;Left: the device, filmed on my phone. Right: the doorbell camera, with what the system detects, hears and says.
+**Video:** test session, 2 December 2026 (OneDrive link to be added). Left: the device, filmed on my phone. Right: the doorbell camera, with what the system detects, hears and says.
 
 | | |
 |---|---|
