@@ -9,7 +9,7 @@ every phrased reply before it is spoken.
 Keys live in ~/porchlight/secrets.env on the Pi (never in git):
     ANTHROPIC_API_KEY=...
     ELEVENLABS_API_KEY=...
-    ELEVENLABS_VOICE_ID=...      # optional; see `python -m porchlight.cloud --voices`
+    ELEVENLABS_VOICE_ID=...      # optional override of VOICE_ID; see `--voices`
 
     python -m porchlight.cloud --voices          # list premade ElevenLabs voices
     python -m porchlight.cloud --try "I have a package for 4B"   # time both calls
@@ -28,6 +28,7 @@ CLAUDE_TIMEOUT_S = 4.0       # past this, keywords / the template are faster tha
 TTS_MODEL = "eleven_flash_v2_5"   # ElevenLabs' low-latency model (~100 ms median, their docs)
 TTS_RATE = 22050             # raw PCM, 16-bit signed little-endian, mono
 TTS_TIMEOUT_S = 5.0
+VOICE_ID = "SAz9YHcvj6GT2YYXdXww"   # River (stock voice), Pablo's pick 2026-12-02; not his own clone
 
 
 def load_secrets(path=SECRETS):
@@ -141,7 +142,7 @@ class ElevenLabsTTS:
         import requests
         self.np, self.requests = np, requests
         self.key = api_key or os.environ["ELEVENLABS_API_KEY"]
-        self.voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID") or self.first_premade_voice()
+        self.voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID") or VOICE_ID
 
     def first_premade_voice(self):
         voices = self.list_voices(page_size=1)
