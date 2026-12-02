@@ -81,7 +81,7 @@ The visitor has never seen this device and will use it once, so it has to explai
 | Layer | Implementation | Evidence from my labs |
 |---|---|---|
 | Presence | YOLO person detection on the Pi (box size as a proxy for distance, plus a dwell time) | Lab 5: yolo26n (NCNN) at 66–173 ms on the Pi CPU |
-| Invitation | Status light (Qwiic Twist encoder RGB LED and Qwiic Button LED) and Mini PiTFT state screen ("Wave to talk") | Lab 3: screen verified |
+| Invitation | Status light (NeoPixel on the Adafruit I2C rotary encoder, glowing through a thin halo in the faceplate, and the Qwiic Button LED) and Mini PiTFT state screen ("Wave to talk") | Lab 3: screen verified |
 | Trigger | Wave detected with MediaPipe Hands (open palm, side-to-side motion); Qwiic button as the fallback | Lab 5: Quiet Coyote gesture with MediaPipe; Lab 3: button verified |
 | Package spot | VCNL4040 under the drop-off spot: package placed and picked up | Lab 4: VCNL4040 tested, reliable up to about 20 cm; placement and removal detection in Thirst Nudge |
 | Input | USB microphone, Silero VAD at 1.5 s | Lab 3: verified |
@@ -122,7 +122,7 @@ Reviewed against my parts inventory from Labs 2 to 5.
 | Microphone | Separate USB microphone; webcam microphone as backup | Used in Labs 3 and 5 |
 | Speaker | Mini USB speaker | Used in Labs 3 and 5 |
 | State screen | Adafruit Mini PiTFT 135x240 | Used in Labs 2 to 5 |
-| Light to test first | NeoPixel built into the rotary encoder; Qwiic OLED 128x32 | Owned, untested |
+| Status light | NeoPixel on the Adafruit I2C rotary encoder (product 4991, 0x36) | Owned; detected on the Pi 2026-12-01, colours not yet checked by eye |
 | Wiring | Qwiic SHIM, Qwiic cable kit, breadboard | Owned; the SHIM gives a Qwiic port while the Mini PiTFT covers the header |
 | Monitor fallback | Micro HDMI cable | In the kit |
 
@@ -130,7 +130,7 @@ Reviewed against my parts inventory from Labs 2 to 5.
 
 | Need | Plan |
 |---|---|
-| A status light bright enough for daylight | No soldering this week, so no NeoPixel ring: use the encoder's RGB LED and the button LED (both Qwiic). A SparkFun Qwiic LED Stick is the no-solder upgrade if they are too dim |
+| A status light bright enough for daylight | No soldering this week, so no NeoPixel ring: use the encoder board's NeoPixel and the button LED (both on the Qwiic chain). A SparkFun Qwiic LED Stick is the no-solder upgrade if they are too dim |
 | Active cooler | Ordered 2026-12-01. Without it the Pi reached 67 °C with the camera loop alone (no throttling) |
 | Enclosure / faceplate | Adapt the Lab 5 parametric CAD (`Lab 5/cad/enclosure.py`); 3D print at the MakerLAB |
 | Mock door frame | Foam board or cardboard, with a marked package spot at the base |

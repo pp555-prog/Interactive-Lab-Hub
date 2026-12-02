@@ -1,8 +1,9 @@
 """What the visitor sees: the status light and the screen state.
 
-The status light is the Qwiic Twist's RGB encoder (the NeoPixel ring was dropped:
-no soldering). The Qwiic Button's LED lights while the button is the way to start.
-Both are optional: a missing board is logged once and skipped.
+The status light is the NeoPixel on the Adafruit I2C rotary encoder board
+(product 4991, seesaw firmware, address 0x36; the NeoPixel ring was dropped: no
+soldering). The SparkFun Qwiic Button's LED lights while the button is the way
+to start. Both are optional: a missing board is logged once and skipped.
 
 The Mini PiTFT belongs to the porchlight-screen service (it also keeps the
 speaker volume up). The controller does not open the display; it writes the
@@ -15,7 +16,9 @@ from pathlib import Path
 STATE_FILE = Path("/dev/shm/porchlight_state")
 STATE_FRESH_S = 30   # the screen falls back to IDLE if the controller stops writing
 
-# state -> Twist colour (r, g, b) and button LED brightness (0-255)
+ENCODER_ADDR, ENCODER_PIXEL_PIN = 0x36, 6   # Adafruit 4991 (Lab 4 parts inventory)
+
+# state -> light colour (r, g, b) and button LED brightness (0-255)
 LOOK = {
     "STARTING": ((0, 0, 0), 0),
     "IDLE": ((0, 0, 0), 0),
@@ -50,16 +53,30 @@ def read_state(default="IDLE"):
 class Feedback:
     def __init__(self, log=print):
         self.log = log
-        self.twist = self._open("qwiic_twist", "QwiicTwist", "Qwiic Twist (status light)")
-        self.button = self._open("qwiic_button", "QwiicButton", "Qwiic Button (fallback)")
+        self.pixel = self._open_pixel()
+        self.button = self._open_button()
         self.state = None
 
-    def _open(self, module, cls, name):
+    def _open_pixel(self):
         try:
-            mod = __import__(module)
-            dev = getattr(mod, cls)()
-            if not dev.connected:
-                self.log(f"[feedback] {name} not connected; continuing without it")
+            import board
+            from adafruit_seesaw import neopixel, seesaw
+            ss = seesaw.Seesaw(board.I2C(), addr=ENCODER_ADDR)
+            product = (ss.get_version() >> 16) & 0xFFFF
+            if product != 4991:
+                self.log(f"[feedback] device at 0x36 is product {product}, not the 4991 encoder")
+                return None
+            return neopixel.NeoPixel(ss, ENCODER_PIXEL_PIN, 1)
+        except Exception as e:  # missing library or bus error: never stop the doorbell
+            self.log(f"[feedback] status light (encoder NeoPixel) unavailable ({e}); continuing without it")
+            return None
+
+    def _open_button(self):
+        try:
+            import qwiic_button
+            dev = qwiic_button.QwiicButton()
+            if not dev.is_connected():
+                self.log("[feedback] Qwiic Button not connected; continuing without it")
                 return None
             for _ in range(3):  # Qwiic begin() occasionally NACKs (Lab 4)
                 try:
@@ -68,8 +85,8 @@ class Feedback:
                 except OSError:
                     pass
                 time.sleep(0.1)
-        except Exception as e:  # missing library or bus error: never stop the doorbell
-            self.log(f"[feedback] {name} unavailable ({e}); continuing without it")
+        except Exception as e:
+            self.log(f"[feedback] Qwiic Button unavailable ({e}); continuing without it")
         return None
 
     def set(self, state):
@@ -79,11 +96,11 @@ class Feedback:
         self.state = state
         write_state(state)
         (r, g, b), led = LOOK.get(state, ((0, 0, 0), 0))
-        if self.twist:
+        if self.pixel:
             try:
-                self.twist.set_color(r, g, b)
+                self.pixel.fill((r, g, b))
             except Exception as e:
-                self.log(f"[feedback] Twist colour failed: {e}")
+                self.log(f"[feedback] status light failed: {e}")
         if self.button:
             try:
                 self.button.LED_on(led) if led else self.button.LED_off()

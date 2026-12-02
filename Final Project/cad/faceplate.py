@@ -8,16 +8,19 @@ panel; the Pi hangs behind it on three standoffs, through a cutout in the panel,
 in open air, with its USB plugs behind the panel too. Front (y = 0) faces the visitor; x runs right, z up.
 
 Layout: Mini PiTFT window upper left (the Pi's GPIO edge is at the top), status
-light (Qwiic Twist's lit encoder shaft) and fallback button (Qwiic Button) in a
-right-hand column, speaker grille lower left. The Pi's USB-A/Ethernet side faces
+light and fallback button (Qwiic Button) in a right-hand column, speaker grille
+lower left. The status light is the NeoPixel on the Adafruit 4991 I2C encoder
+board, which sits beside the encoder behind the plate: the plate is thinned to a
+0.6 mm halo around the knob so the light glows through. The Pi's USB-A/Ethernet side faces
 right, so the USB plugs stay hidden behind the plate.
 
 Known sizes: Pi 5 board and holes (Raspberry Pi drawing); Mini PiTFT board
 38.6 x 24.5 mm on header pins 1-24. Not measured: where the PiTFT's screen sits
 on the Pi, the PiTFT stack height, the encoder bushing and the button cap. So the
 window and holes are oversized, the standoffs leave room for a taller stack, and
-the Qwiic Twist mounts by its encoder nut; the Qwiic Button board is hot-glued
-behind its hole with the cap poking through. Print face down; PLA.
+the encoder board mounts by its encoder nut; the Qwiic Button board is hot-glued
+behind its hole with the cap poking through. Print face down in light-coloured
+PLA so the halo glows.
 """
 import os
 
@@ -43,8 +46,9 @@ SCREEN_C = (22.0, 12.0)             # screen centre from the Pi's left / GPIO ed
 WIN_W, WIN_H = 50.0, 34.0           # visible area ~25 x 14 sits ~17 mm behind the plate: this window keeps it
                                     # readable ~35 degrees off-axis (a visitor looks down at it) and covers the estimate
 LIGHT_C = (132.0, 88.0)             # status light: encoder shaft hole
-LIGHT_D = 7.5                       # encoder bushing (typically M7) goes through and its nut holds the board;
+LIGHT_D = 7.5                       # encoder bushing goes through and its nut holds the board;
                                     # widen with a drill or knife if the bushing is bigger
+HALO_D, HALO_SKIN = 30.0, 0.6       # plate thinned to 0.6 mm around the knob for the NeoPixel to glow through
 BUTTON_C = (132.0, 48.0)            # fallback button
 BUTTON_D = 15.0
 GRILLE = (16.0, 12.0, 76.0, 30.0)   # speaker grille: x, z, width, height
@@ -68,6 +72,7 @@ def plate():
     p -= box(sx - WIN_W / 2 - 1.5, -1, sz - WIN_H / 2 - 1.5, WIN_W + 3, 1 + 1.0, WIN_H + 3)
     # status light and button
     p -= cyl_y(LIGHT_C[0], -1, LIGHT_C[1], LIGHT_D / 2, T + 2, 64)
+    p -= cyl_y(LIGHT_C[0], HALO_SKIN, LIGHT_C[1], HALO_D / 2, T, 96)   # halo pocket from the back
     p -= cyl_y(BUTTON_C[0], -1, BUTTON_C[1], BUTTON_D / 2, T + 2, 96)
     # speaker grille: rows of 3 mm holes
     gx, gz, gw, gh = GRILLE
@@ -110,7 +115,9 @@ def drawing(path):
     ax.add_patch(Rectangle((sx - WIN_W / 2, sz - WIN_H / 2), WIN_W, WIN_H, fill=False, lw=1.2))
     ax.text(sx, sz, f"screen\n{WIN_W:.0f} x {WIN_H:.0f}", ha="center", va="center", fontsize=8)
     ax.add_patch(Circle(LIGHT_C, LIGHT_D / 2, fill=False, lw=1.2))
-    ax.text(LIGHT_C[0], LIGHT_C[1] + 9, f"status light  d{LIGHT_D:.1f}", ha="center", fontsize=8)
+    ax.add_patch(Circle(LIGHT_C, HALO_D / 2, fill=False, lw=0.8, ls="--"))
+    ax.text(LIGHT_C[0], LIGHT_C[1] + HALO_D / 2 + 3, f"status light: knob d{LIGHT_D:.1f}, halo d{HALO_D:.0f} ({HALO_SKIN} thick)",
+            ha="center", fontsize=8)
     ax.add_patch(Circle(BUTTON_C, BUTTON_D / 2, fill=False, lw=1.2))
     ax.text(BUTTON_C[0], BUTTON_C[1] - 13, f"button  d{BUTTON_D:.0f}", ha="center", fontsize=8)
     gx, gz, gw, gh = GRILLE
