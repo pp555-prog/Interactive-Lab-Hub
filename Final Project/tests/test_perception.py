@@ -81,6 +81,27 @@ class TwoHands(unittest.TestCase):
         self.assertTrue(hits)
         self.assertLess(hits[0], 1.5)
 
+    def test_quick_wave_at_low_frame_rate_still_counts(self):
+        # measured 2026-12-01 with the capped camera loop: ~8 hand frames a second,
+        # swing 0.53-0.62 every ~0.4 s
+        slots, hits = HandSlots(), []
+        for t in frames(3, fps=8):
+            if slots.update(t, [(0.575 + 0.045 * math.sin(2 * math.pi * 1.25 * t), 0.055, True)]):
+                hits.append(t)
+        self.assertTrue(hits)
+        self.assertLess(hits[0], 1.5)
+
+    def test_blurred_frames_do_not_break_a_wave(self):
+        # measured 2026-12-01: during a fast wave about one frame in three fails
+        # the open-palm check because of motion blur
+        slots, hits = HandSlots(), []
+        for k, t in enumerate(frames(3, fps=8)):
+            x = 0.52 + 0.04 * math.sin(2 * math.pi * 1.25 * t)
+            if slots.update(t, [(x, 0.058, k % 3 != 1)]):
+                hits.append(t)
+        self.assertTrue(hits)
+        self.assertLess(hits[0], 1.5)
+
     def test_two_still_hands_are_not_a_wave(self):
         slots = HandSlots()
         self.assertFalse(any(slots.update(t, [(0.25, 0.05, True), (0.58, 0.05, True)])

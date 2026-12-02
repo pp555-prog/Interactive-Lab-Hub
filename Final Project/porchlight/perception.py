@@ -27,6 +27,7 @@ WAVE_AMPLITUDE = 0.25 # each swing must move at least this many hand sizes
 WAVE_MIN_SWING = 0.04 # ...and at least this fraction of the frame width (jitter on a tiny hand is not a wave)
 MIN_HAND_SIZE = 0.02  # floor for the hand size, which is noisy when the hand is small or edge-on
 WAVE_COOLDOWN_S = 2.0 # no second wave event right after one
+CLOSED_RESET_S = 0.6  # a palm closed this long (a fist, a resting hand) resets the wave
 EDGE = 0.02           # a hand with landmarks this close to the frame edge is clipped; ignore it
 
 
@@ -80,8 +81,8 @@ class WaveDetector:
     the hand size in the same units, and whether the palm is open. A swing only
     counts when it travels at least WAVE_AMPLITUDE hand sizes and WAVE_MIN_SWING
     of the frame, so tremor, landmark jitter and a hand drifting slowly across
-    the frame do not count. x is lightly smoothed and the hand size is a running
-    median, because both jitter from frame to frame (measured 2026-12-01).
+    the frame do not count. The hand size is a running median because it
+    jitters from frame to frame (measured 2026-12-01).
     """
 
     def __init__(self, window=WAVE_WINDOW_S, changes=WAVE_CHANGES, amplitude=WAVE_AMPLITUDE,
@@ -89,6 +90,7 @@ class WaveDetector:
         self.window, self.changes, self.amplitude = window, changes, amplitude
         self.min_swing, self.cooldown = min_swing, cooldown
         self.quiet_until = float("-inf")
+        self.closed_since = None  # kept across resets, so a fist keeps resetting
         self.reset()
 
     def reset(self):
@@ -99,15 +101,26 @@ class WaveDetector:
         self.sizes = deque(maxlen=9)
 
     def update(self, t, x, size, palm):
+        # A fast wave blurs, and about one frame in three then fails the open-palm
+        # check (2026-12-01). Resetting on each of those lost the wave, so only a
+        # palm that stays closed for CLOSED_RESET_S resets; blurred frames still
+        # give a usable position.
         if not palm:
-            self.reset()
-            return False
+            if self.closed_since is None:
+                self.closed_since = t
+            if t - self.closed_since >= CLOSED_RESET_S:
+                self.reset()
+                return False
+        else:
+            self.closed_since = None
         self.sizes.append(size)
         size = max(sorted(self.sizes)[len(self.sizes) // 2], MIN_HAND_SIZE)
         if self.last_x is None:
             self.extreme = self.last_x = x
             return False
-        x = 0.5 * x + 0.5 * self.last_x  # smooth out landmark jitter
+        # no smoothing: at ~8 camera fps a quick wave (0.4 s per swing) gets only
+        # ~3 samples per swing, and smoothing shrank it below WAVE_MIN_SWING
+        # (2026-12-01). The minimum swing alone keeps jitter out.
         step = x - self.last_x
         self.last_x = x
         if step == 0:
@@ -183,6 +196,7 @@ class Camera:
         self.cap = cv2.VideoCapture(index)
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # frames are read slower than 30 fps; keep them fresh
         if not self.cap.isOpened():
             raise RuntimeError("webcam not found")
         self.yolo = YOLO(str(MODELS / "yolo26n_ncnn_model"), task="detect")
@@ -283,10 +297,18 @@ class Perception:
             self.slots.reset()
         return last_yolo
 
+    def frame_period(self):
+        """Seconds per camera frame. Reading flat out ran at 28 fps and, with speech,
+        throttled the Pi at 85 C within 80 s (2026-12-01), so only the wave watch
+        gets a fast rate; ~10 hand frames a second caught Pablo's 0.4 s wave."""
+        return 1 / 12 if (self.presence.present and self.watch_hands) else 1 / 4
+
     def run(self, stop):
         last_yolo = 0.0
         while not stop():
-            last_yolo = self.step(time.monotonic(), last_yolo)
+            start = time.monotonic()
+            last_yolo = self.step(start, last_yolo)
+            time.sleep(max(0.0, self.frame_period() - (time.monotonic() - start)))
 
 
 def main():
@@ -313,8 +335,10 @@ def main():
     try:
         last = 0.0
         while time.monotonic() - start < args.seconds:
-            last = p.step(time.monotonic(), last)
+            t = time.monotonic()
+            last = p.step(t, last)
             frames += 1
+            time.sleep(max(0.0, p.frame_period() - (time.monotonic() - t)))
     except KeyboardInterrupt:
         pass
     finally:
