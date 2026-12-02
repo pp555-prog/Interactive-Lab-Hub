@@ -102,6 +102,15 @@ class Understander(unittest.TestCase):
                              "name": None, "asked_for": None, "message": None})
         self.assertEqual(c.kw["model"], "claude-haiku-5-5")
 
+    def test_expected_guest_is_recognised_whatever_the_case(self):
+        # measured 2026-12-02: Claude returned "Daniel"; the rules store "daniel"
+        c = FakeClient({"intent": "guest", "needs_signature": False, "unit": "",
+                        "name": "Daniel", "asked_for": "Pablo", "message": ""})
+        io = ScriptedIO(["Hi, I'm Daniel, Pablo is expecting me"])
+        v = Dialogue(RULES, io, understand=CloudUnderstander(RULES, client=c)).run()
+        self.assertEqual(v.outcome, "expected guest; given the guest instruction")
+        self.assertTrue(any("Daniel" in s for s in io.said))
+
     def test_bad_intent_falls_back_to_keywords(self):
         c = FakeClient({"intent": "open_door", "needs_signature": False, "unit": "",
                         "name": "", "asked_for": "", "message": ""})

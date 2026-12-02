@@ -102,6 +102,9 @@ class CloudUnderstander:
         out = {k: (v or None) if isinstance(v, str) else v for k, v in data.items()}
         if out.get("unit"):
             out["unit"] = out["unit"].replace(" ", "").upper()
+        for k in ("name", "asked_for"):   # the rules and the keyword understander use lowercase names
+            if out.get(k):
+                out[k] = out[k].strip().lower()
         return out
 
 

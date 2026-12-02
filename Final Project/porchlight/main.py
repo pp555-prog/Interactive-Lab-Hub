@@ -60,6 +60,13 @@ def keyboard_loop(rules, cloud=False):
         print(f"\n  SUMMARY -> {summary_line(visit)}")
 
 
+def _quietly(fn, *args):
+    try:
+        fn(*args)
+    except Exception:
+        pass
+
+
 def cloud_parts(rules, log=print, voice=True):
     """Claude Haiku understanding + phrasing and the ElevenLabs voice, where keys exist."""
     from .cloud import CloudUnderstander, ElevenLabsTTS, Phraser, load_secrets
@@ -69,6 +76,8 @@ def cloud_parts(rules, log=print, voice=True):
         try:
             understand = CloudUnderstander(rules)
             phraser = Phraser(understand.client)
+            # the first call took 5.6 s (2026-12-02), over the 4 s timeout: warm up in the background
+            threading.Thread(target=lambda: _quietly(understand, "Hi, I have a package."), daemon=True).start()
         except Exception as e:
             log(f"[cloud] Claude unavailable ({e}); keyword understanding and fixed wording")
     if voice and os.environ.get("ELEVENLABS_API_KEY"):
