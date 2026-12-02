@@ -75,6 +75,7 @@ class Voice:
         self.vad_path = MODELS / "silero_vad.onnx"
         self.tts = tts            # optional cloud voice: text -> (float32 samples, rate)
         self.tts_failures = 0
+        self.tts_error = None
         self.ack_audio = self.synthesize("Got it.")
         self.timings = []  # one dict per turn
 
@@ -86,8 +87,9 @@ class Voice:
         try:
             samples, rate = self.tts(text)
             return resample_audio(samples, rate, self.output_rate)
-        except Exception:
+        except Exception as e:
             self.tts_failures += 1
+            self.tts_error = f"{type(e).__name__}: {e}"[:120]
             return None
 
     def synthesize(self, text):
@@ -100,12 +102,19 @@ class Voice:
             parts.append(resample_audio(audio, chunk.sample_rate, self.output_rate))
         return self.np.concatenate(parts) if parts else self.np.zeros(1, dtype=self.np.float32)
 
-    def say(self, text):
-        """Speak sentence by sentence; returns when the first audio started."""
+    def say(self, text, on_start=None):
+        """Speak sentence by sentence; returns when the first audio started.
+
+        on_start(engine) is called the moment audio starts, so logs and the proof
+        video show each line when it is heard, not after it has finished.
+        """
         self.sd.wait()  # let a running acknowledgement finish
+        self.tts_error = None
         cloud = self.cloud_audio(text)
         self.on_state("SPEAKING")
         if cloud is not None:
+            if on_start:
+                on_start("ElevenLabs")
             first = time.monotonic()
             self.sd.play(cloud, samplerate=self.output_rate, device=self.output)
             self.sd.wait()
@@ -116,6 +125,8 @@ class Voice:
             audio = resample_audio(audio, chunk.sample_rate, self.output_rate)
             if first is None:
                 first = time.monotonic()
+                if on_start:
+                    on_start("Piper" + (f" (ElevenLabs failed: {self.tts_error})" if self.tts_error else ""))
             self.sd.play(audio, samplerate=self.output_rate, device=self.output)
             self.sd.wait()
         return first
@@ -180,13 +191,14 @@ class VoiceIO:
         self.voice, self.log = voice, log
 
     def say(self, text):
-        first = self.voice.say(text)
-        if self.voice.timings and "first_audio_s" not in self.voice.timings[-1] and first:
-            t = self.voice.timings[-1]
-            t["first_audio_s"] = round(first - t["endpoint"], 2)
-            self.log(f"  [latency] end of speech -> reply audio {t['first_audio_s']} s "
-                     f"(asr {t['asr_s']} s for {t['audio_s']} s of speech)")
-        self.log(f"  DOORBELL: {text}")
+        def started(engine):   # logged as the audio starts, not after it ends
+            t = self.voice.timings[-1] if self.voice.timings else None
+            if t is not None and "first_audio_s" not in t:
+                t["first_audio_s"] = round(time.monotonic() - t["endpoint"], 2)
+                self.log(f"  [latency] end of speech -> reply audio {t['first_audio_s']} s "
+                         f"(asr {t['asr_s']} s for {t['audio_s']} s of speech)")
+            self.log(f"  DOORBELL [{engine}]: {text}")
+        self.voice.say(text, on_start=started)
 
     def listen(self):
         text = self.voice.listen()

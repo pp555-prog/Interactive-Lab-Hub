@@ -25,8 +25,9 @@ from .understand import INTENTS
 SECRETS = Path(__file__).resolve().parent.parent / "secrets.env"
 CLAUDE_MODEL = "claude-haiku-5-5"
 CLAUDE_TIMEOUT_S = 4.0       # past this, keywords / the template are faster than waiting
-TTS_MODEL = "eleven_flash_v2_5"   # ElevenLabs' low-latency model (~100 ms median, their docs)
-TTS_RATE = 22050             # raw PCM, 16-bit signed little-endian, mono
+TTS_MODEL = "eleven_v4_turbo"   # Pablo's pick 2026-12-02 (Flash v2.5 sounded robotic): ElevenLabs'
+                                 # expressive real-time model, ~100 ms median per their docs
+TTS_RATE = 24000             # raw PCM, 16-bit signed little-endian, mono (44.1 kHz needs a Pro plan)
 TTS_TIMEOUT_S = 5.0
 VOICE_ID = "SAz9YHcvj6GT2YYXdXww"   # River (stock voice), Pablo's pick 2026-12-02; not his own clone
 
@@ -143,10 +144,11 @@ class Phraser:
 class ElevenLabsTTS:
     """text -> (float32 samples, sample rate) from ElevenLabs, raw PCM."""
 
-    def __init__(self, api_key=None, voice_id=None):
+    def __init__(self, api_key=None, voice_id=None, model=None, rate=None):
         import numpy as np
         import requests
         self.np, self.requests = np, requests
+        self.model, self.rate = model or TTS_MODEL, rate or TTS_RATE
         self.key = api_key or os.environ["ELEVENLABS_API_KEY"]
         self.voice = voice_id or os.environ.get("ELEVENLABS_VOICE_ID") or VOICE_ID
 
@@ -166,12 +168,12 @@ class ElevenLabsTTS:
     def __call__(self, text):
         r = self.requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{self.voice}",
-            params={"output_format": f"pcm_{TTS_RATE}"},
+            params={"output_format": f"pcm_{self.rate}"},
             headers={"xi-api-key": self.key, "Content-Type": "application/json"},
-            json={"text": text, "model_id": TTS_MODEL}, timeout=TTS_TIMEOUT_S)
+            json={"text": text, "model_id": self.model}, timeout=TTS_TIMEOUT_S)
         r.raise_for_status()
         samples = self.np.frombuffer(r.content, dtype="<i2").astype(self.np.float32) / 32768.0
-        return samples, TTS_RATE
+        return samples, self.rate
 
 
 def main():
