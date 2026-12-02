@@ -4,3 +4,5 @@ models/
 visits.jsonl
 # API keys for Claude and ElevenLabs: only on the Pi.
 secrets.env
+# Proof-video recordings: on the Pi only.
+recordings/

@@ -92,10 +92,18 @@ def cloud_parts(rules, log=print, voice=True):
 
 
 class Doorbell:
-    def __init__(self, rules, log=print, cloud=True):
+    def __init__(self, rules, log=print, cloud=True, view=False):
         from .feedback import Feedback
         from .perception import Camera, Perception
         from .voice import Voice, VoiceIO
+        self.view = None
+        if view:
+            from .debugview import DebugView
+            self.view = DebugView(self)
+
+            def log(text, _print=log):   # everything logged also appears on the proof video
+                _print(text)
+                self.view.note(text)
         self.rules, self.log = rules, log
         self.events = queue.Queue()
         self.stop = threading.Event()
@@ -121,7 +129,12 @@ class Doorbell:
         p, last = self.perception, 0.0
         while not self.stop.is_set():
             if self.camera_paused:
-                time.sleep(0.2)
+                if self.view:   # keep the proof video running, without the vision models
+                    try:
+                        p.last_frame, p.last_hands = p.camera.read(), []
+                    except Exception:
+                        pass
+                time.sleep(0.25)
                 continue
             t = time.monotonic()
             try:
@@ -172,6 +185,13 @@ class Doorbell:
         for loop in loops:
             threading.Thread(target=loop, daemon=True).start()
         self.log("Porchlight ready.")
+        if self.view:
+            self.view.start()
+            self.log("[view] live: ssh -L 8090:localhost:8090 pi@pablo98pi.local, then http://localhost:8090")
+            if self.view.path:
+                self.log(f"[view] recording {self.view.path.name}")
+            time.sleep(1.0)
+            self.view.sync()
         try:
             while True:
                 self.idle()
@@ -180,6 +200,8 @@ class Doorbell:
         finally:
             self.stop.set()
             self.feedback.close()
+            if self.view:
+                self.view.close()
 
     def idle(self):
         self.feedback.set("IDLE")
@@ -269,12 +291,18 @@ def main():
     parser.add_argument("--rules", help="path to a house_rules.yaml")
     parser.add_argument("--no-cloud", action="store_true", help="local only: keywords, templates, Piper")
     parser.add_argument("--cloud", action="store_true", help="keyboard mode: use Claude for understanding/phrasing")
+    parser.add_argument("--view", action="store_true", help="live camera view + MP4 recording for the proof video")
+    parser.add_argument("--minutes", type=float, help="stop by itself after this long (closes the recording cleanly)")
     args = parser.parse_args()
     rules = load_rules(args.rules) if args.rules else load_rules()
+    if args.minutes:
+        import os as _os
+        import signal
+        threading.Timer(args.minutes * 60, lambda: _os.kill(_os.getpid(), signal.SIGINT)).start()
     if args.keyboard:
         keyboard_loop(rules, cloud=args.cloud)
     else:
-        Doorbell(rules, cloud=not args.no_cloud).run()
+        Doorbell(rules, cloud=not args.no_cloud, view=args.view).run()
 
 
 if __name__ == "__main__":

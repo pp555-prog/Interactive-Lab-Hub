@@ -220,6 +220,7 @@ class Camera:
         h, w = frame.shape[:2]
         boxes = r.boxes.xyxy.tolist()
         self.last_centres = [round((x1 + x2) / 2 / w, 2) for x1, _, x2, _ in boxes]  # for calibration logs
+        self.last_boxes = boxes   # pixel xyxy, for the debug view
         # vertical middle of the tallest person, as a fraction of the frame: a hand
         # must be above it to count as raised
         tallest = max(boxes, key=lambda b: b[3] - b[1], default=None)
@@ -264,6 +265,7 @@ class Perception:
 
     def step(self, now, last_yolo):
         frame = self.camera.read()
+        self.last_frame, self.last_hands = frame, []
         if now - last_yolo >= self.yolo_period:
             last_yolo = now
             fracs = self.camera.people(frame)
@@ -275,6 +277,7 @@ class Perception:
                 self.on_event(event)
         if self.presence.present and self.watch_hands:
             seen = self.camera.hands_in(frame)
+            self.last_hands = seen
             if self.snapshots and now - self.started >= self.snapshots[0]:
                 self.camera.snapshot(frame, seen, self.snapshot_dir / f"snap_{self.snapshots.pop(0):04.1f}.jpg")
             mid = getattr(self.camera, "body_mid_y", None)
