@@ -1,2 +1,4 @@
 # Model weights and exports are downloaded by setup_pi.sh; never commit them.
 models/
+# Visit summaries can hold visitors' messages: keep them on the Pi.
+visits.jsonl

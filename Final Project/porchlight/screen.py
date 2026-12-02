@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from porchlight.feedback import read_state
 from porchlight.voice import set_speaker_volume
 
 W, H = 240, 135
@@ -146,7 +147,8 @@ def main():
                 # at full volume (ALSA resets it to 40% on every power-up, and the
                 # speaker may enumerate after this service starts)
                 set_speaker_volume()
-            display.show(render(args.state, status=status, t=now))
+            # the controller (porchlight.main) writes its state; otherwise show --state
+            display.show(render(read_state(args.state), status=status, t=now))
             time.sleep(0.2)
     except KeyboardInterrupt:
         pass

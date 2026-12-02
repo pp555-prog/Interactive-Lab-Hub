@@ -1,18 +1,32 @@
 """Porchlight Concierge controller.
 
-Day 1 has the keyboard mode only: Enter stands in for the wave, typed text for
-what the visitor says, and "p" for a package landing on the package spot.
+    python -m porchlight.main             # the doorbell: camera, voice, light, package spot
+    python -m porchlight.main --keyboard  # text-only pilot: Enter = wave, typed text = speech
 
-    python -m porchlight.main --keyboard
-
-Hardware modes (camera, microphone, light, package spot) are added from Day 2.
+Flow (hardware mode):
+  IDLE        camera checks for a person about 4 times a second
+  INVITE      someone stayed near: light and screen say "Wave to talk"; hand tracking on
+  CONVERSATION  after a wave (or the fallback button): greet, listen, reply.
+                The microphone opens only now. The camera pauses to keep the Pi cool.
+  PACKAGE     if the courier was told to leave it: wait for the package spot
+  SUMMARY     one line for the homeowner (printed and appended to visits.jsonl)
+After a visit the same person is not invited again until they have left;
+the button still starts a new conversation.
 """
 import argparse
+import queue
+import threading
+import time
 from datetime import datetime
+from pathlib import Path
 
 from .dialogue import Dialogue
-from .policy import load_rules
-from .summary import summary_line
+from .policy import load_rules, render
+from .summary import payload, summary_line
+
+VISITS_LOG = Path(__file__).resolve().parent.parent / "visits.jsonl"   # on the Pi only; not in git
+PACKAGE_WAIT_S = 90     # how long to wait for the package after "leave it on the spot"
+THANKS_S = 3
 
 
 class KeyboardIO:
@@ -26,7 +40,7 @@ class KeyboardIO:
             return ""
 
     def ack(self):
-        pass  # the spoken "Got it." is added with the voice layer
+        pass
 
 
 def keyboard_loop(rules):
@@ -40,8 +54,178 @@ def keyboard_loop(rules):
             seen = input('  [WAIT_PACKAGE] "p" = package placed, Enter = courier left > ')
             if seen.strip().lower() == "p":
                 visit.package_placed_at = datetime.now()
-                print("  DOORBELL: Thanks, I see it. Have a good day.")
+                print(f"  DOORBELL: {render('package_seen')}")
         print(f"\n  SUMMARY -> {summary_line(visit)}")
+
+
+class Doorbell:
+    def __init__(self, rules, log=print):
+        from .feedback import Feedback
+        from .perception import Camera, Perception
+        from .voice import Voice, VoiceIO
+        self.rules, self.log = rules, log
+        self.events = queue.Queue()
+        self.stop = threading.Event()
+        self.feedback = Feedback(log)
+        self.feedback.set("STARTING")
+        self.voice = Voice(on_state=self.feedback.set)
+        self.io = VoiceIO(self.voice, log)
+        self.perception = Perception(Camera(), on_event=lambda e: self.events.put((e, time.monotonic())))
+        self.camera_paused = False
+        self.spot = self._open_spot()
+
+    def _open_spot(self):
+        try:
+            from .package_spot import Sensor, SpotRule
+            return Sensor(), SpotRule()
+        except Exception as e:
+            self.log(f"[spot] package spot unavailable ({e}); deliveries are confirmed by voice only")
+            return None
+
+    # --- background loops: each turns hardware into events on one queue --------------
+    def _camera_loop(self):
+        p, last = self.perception, 0.0
+        while not self.stop.is_set():
+            if self.camera_paused:
+                time.sleep(0.2)
+                continue
+            t = time.monotonic()
+            try:
+                last = p.step(t, last)
+            except Exception as e:
+                self.log(f"[camera] {e}")
+                time.sleep(1)
+            time.sleep(max(0.0, p.frame_period() - (time.monotonic() - t)))
+
+    def _spot_loop(self):
+        from .package_spot import READ_PERIOD
+        sensor, rule = self.spot
+        while not self.stop.is_set():
+            try:
+                event = rule.update(time.monotonic(), sensor.read())
+                if event:
+                    self.events.put((event, time.monotonic()))
+            except OSError as e:
+                self.log(f"[spot] read failed: {e}")
+            time.sleep(READ_PERIOD)
+
+    def _button_loop(self):
+        was = False
+        while not self.stop.is_set():
+            now = self.feedback.button_pressed()
+            if now and not was:
+                self.events.put(("button", time.monotonic()))
+            was = now
+            time.sleep(0.05)
+
+    def next_event(self, timeout):
+        try:
+            return self.events.get(timeout=timeout)[0]
+        except queue.Empty:
+            return None
+
+    def drain(self):
+        seen = []
+        while True:
+            try:
+                seen.append(self.events.get_nowait()[0])
+            except queue.Empty:
+                return seen
+
+    # --- states -----------------------------------------------------------------------
+    def run(self):
+        loops = [self._camera_loop, self._button_loop] + ([self._spot_loop] if self.spot else [])
+        for loop in loops:
+            threading.Thread(target=loop, daemon=True).start()
+        self.log("Porchlight ready.")
+        try:
+            while True:
+                self.idle()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop.set()
+            self.feedback.close()
+
+    def idle(self):
+        self.feedback.set("IDLE")
+        self.perception.watch_hands = False
+        while True:
+            e = self.next_event(timeout=5)
+            self.feedback.set("IDLE")  # keeps the screen's state fresh
+            if e == "arrived":
+                return self.invite()
+            if e == "button":
+                return self.conversation(trigger="button")
+            if e == "placed":
+                self.log(f"[spot] package placed with no visit at {datetime.now():%H:%M}")
+
+    def invite(self):
+        self.log("[state] INVITE")
+        self.feedback.set("INVITE")
+        self.perception.watch_hands = True
+        while True:
+            e = self.next_event(timeout=5)
+            self.feedback.set("INVITE")
+            if e in ("wave", "button"):
+                return self.conversation(trigger=e)
+            if e == "left":
+                self.log("[state] visitor left without waving")
+                return
+
+    def conversation(self, trigger):
+        self.log(f"[state] CONVERSATION (started by {trigger})")
+        self.perception.watch_hands = False
+        self.camera_paused = True
+        self.drain()
+        try:
+            visit = Dialogue(self.rules, self.io).run()
+        finally:
+            self.camera_paused = False
+        pending = self.drain()   # e.g. the package was put down during the conversation
+        if visit.wait_package:
+            self.wait_for_package(visit, already_placed="placed" in pending)
+        self.feedback.set("THANKS")
+        line = summary_line(visit)
+        self.log(f"SUMMARY -> {line}")
+        try:
+            with VISITS_LOG.open("a", encoding="utf-8") as f:
+                f.write(payload(visit) + "\n")   # payload() is already a JSON string
+        except OSError as e:
+            self.log(f"[summary] could not write {VISITS_LOG}: {e}")
+        time.sleep(THANKS_S)
+        self.after_visit()
+
+    def wait_for_package(self, visit, already_placed):
+        if not self.spot:
+            return
+        self.log("[state] PACKAGE")
+        self.feedback.set("PACKAGE")
+        if not already_placed:
+            deadline = time.monotonic() + PACKAGE_WAIT_S
+            while time.monotonic() < deadline:
+                e = self.next_event(timeout=2)
+                self.feedback.set("PACKAGE")
+                if e == "placed":
+                    break
+            else:
+                self.log("[spot] no package on the spot")
+                return
+        visit.package_placed_at = datetime.now()
+        self.io.say(render("package_seen"))
+
+    def after_visit(self):
+        """Do not invite the same person again: wait until they leave (the button still works)."""
+        self.feedback.set("IDLE")
+        if not self.perception.presence.present:
+            return
+        while True:
+            e = self.next_event(timeout=5)
+            self.feedback.set("IDLE")
+            if e == "left":
+                return
+            if e == "button":
+                return self.conversation(trigger="button")
 
 
 def main():
@@ -53,7 +237,7 @@ def main():
     if args.keyboard:
         keyboard_loop(rules)
     else:
-        parser.error("only --keyboard is available so far")
+        Doorbell(rules).run()
 
 
 if __name__ == "__main__":
