@@ -67,6 +67,21 @@ def _quietly(fn, *args):
         pass
 
 
+def _timed(fn, name, log):
+    """Log how long each cloud call takes (the 7.97 s reply on 2026-12-02 had no breakdown)."""
+    if fn is None:
+        return None
+
+    def call(*args):
+        t = time.monotonic()
+        try:
+            return fn(*args)
+        finally:
+            log(f"  [cloud] {name} {time.monotonic() - t:.2f} s")
+    call.client = getattr(fn, "client", None)
+    return call
+
+
 def cloud_parts(rules, log=print, voice=True):
     """Claude Haiku understanding + phrasing and the ElevenLabs voice, where keys exist."""
     from .cloud import CloudUnderstander, ElevenLabsTTS, Phraser, load_secrets
@@ -85,6 +100,8 @@ def cloud_parts(rules, log=print, voice=True):
             tts = ElevenLabsTTS()
         except Exception as e:
             log(f"[cloud] ElevenLabs unavailable ({e}); Piper voice")
+    understand, phraser, tts = (_timed(understand, "understand", log), _timed(phraser, "phrase", log),
+                                _timed(tts, "voice", log))
     log(f"[cloud] understanding: {'Claude Haiku' if understand else 'keywords'}; "
         f"wording: {'phrased + checked' if phraser else 'templates'}; "
         f"voice: {'ElevenLabs' if tts else 'Piper'}")
@@ -157,15 +174,22 @@ class Doorbell:
             time.sleep(READ_PERIOD)
 
     def _button_loop(self):
-        was = False
+        # A press was reported at start-up without anyone touching it (2026-12-02):
+        # ignore the first seconds and count only a press seen on two reads in a row.
+        time.sleep(3.0)
+        streak, fired = 0, False
         while not self.stop.is_set():
-            now = self.feedback.button_pressed()
-            if now and not was:
+            streak = streak + 1 if self.feedback.button_pressed() else 0
+            if streak >= 2 and not fired:
                 self.events.put(("button", time.monotonic()))
-            was = now
+                fired = True
+            if streak == 0:
+                fired = False
             time.sleep(0.05)
 
     def next_event(self, timeout):
+        if self.stop.is_set():
+            raise KeyboardInterrupt   # --minutes ran out: unwind and close the recording
         try:
             return self.events.get(timeout=timeout)[0]
         except queue.Empty:
@@ -193,7 +217,7 @@ class Doorbell:
             time.sleep(1.0)
             self.view.sync()
         try:
-            while True:
+            while not self.stop.is_set():
                 self.idle()
         except KeyboardInterrupt:
             pass
@@ -295,14 +319,23 @@ def main():
     parser.add_argument("--minutes", type=float, help="stop by itself after this long (closes the recording cleanly)")
     args = parser.parse_args()
     rules = load_rules(args.rules) if args.rules else load_rules()
-    if args.minutes:
-        import os as _os
-        import signal
-        threading.Timer(args.minutes * 60, lambda: _os.kill(_os.getpid(), signal.SIGINT)).start()
+    import signal
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    # a program started in the background over ssh ignores Ctrl-C by default (2026-12-02:
+    # the recording was never closed); take SIGINT and SIGTERM back so it stops cleanly
+    signal.signal(signal.SIGINT, interrupt)
+    signal.signal(signal.SIGTERM, interrupt)
     if args.keyboard:
         keyboard_loop(rules, cloud=args.cloud)
     else:
-        Doorbell(rules, cloud=not args.no_cloud, view=args.view).run()
+        bell = Doorbell(rules, cloud=not args.no_cloud, view=args.view)
+        if args.minutes:
+            timer = threading.Timer(args.minutes * 60, bell.stop.set)
+            timer.daemon = True
+            timer.start()
+        bell.run()
 
 
 if __name__ == "__main__":

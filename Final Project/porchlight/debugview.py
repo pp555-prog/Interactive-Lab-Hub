@@ -7,7 +7,7 @@ last lines spoken and heard. The annotated view is
   * served live as MJPEG on 127.0.0.1:8090 (reach it from the laptop through
     ssh:  ssh -L 8090:localhost:8090 pi@pablo98pi.local  then open
     http://localhost:8090 ); bound to localhost so others on the Wi-Fi cannot watch;
-  * recorded to recordings/porchlight-<time>.mp4 at a steady 10 fps (on the Pi
+  * recorded to recordings/porchlight-<time>.avi (MJPEG: readable even after a forced stop, unlike MP4) at a steady 10 fps (on the Pi
     only; recordings are ignored by git).
 
 A short beep plus a white "SYNC" flash at the start marks the same instant in this
@@ -43,7 +43,7 @@ class DebugView:
         self.path = None
         if record:
             RECORDINGS.mkdir(exist_ok=True)
-            self.path = RECORDINGS / f"porchlight-{datetime.now():%Y%m%d-%H%M%S}.mp4"
+            self.path = RECORDINGS / f"porchlight-{datetime.now():%Y%m%d-%H%M%S}.avi"
 
     def note(self, text):
         """Called with every log line the doorbell prints."""
@@ -101,7 +101,7 @@ class DebugView:
                 img = self.annotate(frame)
                 if self.path and self.writer is None:
                     h, w = img.shape[:2]
-                    self.writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (w, h))
+                    self.writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), FPS, (w, h))
                 if self.writer is not None:
                     self.writer.write(img)
                 ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])
