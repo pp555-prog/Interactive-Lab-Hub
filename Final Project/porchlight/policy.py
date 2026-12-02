@@ -120,7 +120,8 @@ def render(key, **values):
 # --- phrased replies (cloud) ------------------------------------------------------------
 # Lines whose exact wording matters are never reworded: the fixed safety replies, the
 # read-back of the visitor's own message, the homeowner's own sales reply, the ack.
-NEVER_PHRASE = {"access", "occupancy", "readback_message", "sales", "ack"}
+# The greeting is not reworded either: it answers the wave and must play at once.
+NEVER_PHRASE = {"access", "occupancy", "readback_message", "sales", "ack", "greeting"}
 MAX_PHRASED = 220   # characters; a doorbell line should stay short
 _NUMBER = re.compile(r"\b\w*\d\w*\b")
 

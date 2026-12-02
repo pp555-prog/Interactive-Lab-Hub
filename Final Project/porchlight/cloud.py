@@ -45,7 +45,13 @@ def load_secrets(path=SECRETS):
 
 def _client():
     import anthropic
-    return anthropic.Anthropic(timeout=CLAUDE_TIMEOUT_S, max_retries=0)
+    import httpx
+    # A fresh connection per call: a pooled connection left idle a few seconds (as
+    # between a visitor's turns) made the next call take ~6 s instead of ~1 s on the
+    # Pi (measured 2026-12-02); a new connection costs ~1.0-1.3 s every time.
+    return anthropic.Anthropic(
+        timeout=CLAUDE_TIMEOUT_S, max_retries=0,
+        http_client=anthropic.DefaultHttpxClient(limits=httpx.Limits(max_keepalive_connections=0)))
 
 
 def _text(response):
