@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .dialogue import Dialogue
 from .policy import load_rules, render
-from .summary import payload, summary_line
+from .summary import payload, publish, summary_line
 
 VISITS_LOG = Path(__file__).resolve().parent.parent / "visits.jsonl"   # on the Pi only; not in git
 PACKAGE_WAIT_S = 90     # how long to wait for the package after "leave it on the spot"
@@ -275,6 +275,8 @@ class Doorbell:
                 f.write(payload(visit) + "\n")   # payload() is already a JSON string
         except OSError as e:
             self.log(f"[summary] could not write {VISITS_LOG}: {e}")
+        if not publish(visit):
+            self.log("[summary] MQTT broker unreachable; the summary is only in visits.jsonl")
         time.sleep(THANKS_S)
         self.after_visit()
 
@@ -329,6 +331,7 @@ def main():
     parser.add_argument("--no-cloud", action="store_true", help="local only: keywords, templates, Piper")
     parser.add_argument("--cloud", action="store_true", help="keyboard mode: use Claude for understanding/phrasing")
     parser.add_argument("--view", action="store_true", help="live camera view + MP4 recording for the proof video")
+    parser.add_argument("--viewer", action="store_true", help="also serve the homeowner view on localhost:8091")
     parser.add_argument("--minutes", type=float, help="stop by itself after this long (closes the recording cleanly)")
     args = parser.parse_args()
     rules = load_rules(args.rules) if args.rules else load_rules()
@@ -344,6 +347,9 @@ def main():
         keyboard_loop(rules, cloud=args.cloud)
     else:
         bell = Doorbell(rules, cloud=not args.no_cloud, view=args.view)
+        if args.viewer:
+            from .viewer import Viewer
+            Viewer(log=bell.log).start()
         if args.minutes:
             timer = threading.Timer(args.minutes * 60, bell.stop.set)
             timer.daemon = True

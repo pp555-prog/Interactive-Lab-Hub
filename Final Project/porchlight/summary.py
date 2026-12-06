@@ -1,9 +1,13 @@
 """The one-line summary the homeowner receives, built from the Visit record.
 
-MQTT publishing is added on Day 4; this module only builds the text and the
-JSON payload, so it can be tested without a broker.
+publish() sends the JSON payload to the local Mosquitto broker (localhost only),
+where the homeowner view (viewer.py) picks it up. Building the text and payload
+needs no broker, so it is testable on its own.
 """
 import json
+
+BROKER = ("localhost", 1883)
+TOPIC = "porchlight/visits"
 
 LABELS = {
     "delivery": "Delivery",
@@ -60,3 +64,19 @@ def payload(visit):
         if visit.package_placed_at else None,
         "flags": visit.flags,
     })
+
+
+def publish(visit, single=None):
+    """Send the visit to the homeowner over MQTT. Returns True if the broker took it.
+
+    Best effort: a broker that is down never stops the doorbell (the summary is
+    also in visits.jsonl). `single` is injectable for tests.
+    """
+    try:
+        if single is None:
+            from paho.mqtt.publish import single   # missing library counts as "unreachable"
+        single(TOPIC, payload(visit), qos=1, hostname=BROKER[0], port=BROKER[1],
+               client_id="porchlight-doorbell")
+        return True
+    except Exception:
+        return False
