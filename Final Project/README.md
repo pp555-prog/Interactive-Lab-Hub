@@ -10,7 +10,7 @@
 
 > **Work in progress.** The 3D-printed faceplate and package pad, the mock door and the final show come later. This section records what runs today and what I measured.
 
-**Video:** test session, 2 December 2026 (OneDrive link to be added). Left: the device, filmed on my phone. Right: the doorbell camera, with what the system detects, hears and says.
+**Video:** test session, 2 December 2026 (https://cornellprod-my.sharepoint.com/:f:/r/personal/pp555_cornell_edu/Documents/INFO%205345%20Lab%20Videos?d=wdd126cd46cfd46c58dc8201fcc7e8c0b&csf=1&web=1&e=AZtRgB). Left: the device, filmed on my phone. Right: the doorbell camera, with what the system detects, hears and says.
 
 | | |
 |---|---|
