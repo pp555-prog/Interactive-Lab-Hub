@@ -44,7 +44,7 @@ def summary_line(visit):
     if visit.message:
         note = "" if visit.message_confirmed else " (not confirmed by the visitor)"
         lines.append(f'Message: "{visit.message}"{note}.')
-    for flag in visit.flags:
+    for flag in dict.fromkeys(visit.flags):   # each note once, even if the visitor asked twice
         lines.append(f"Note: visitor {FLAG_TEXT[flag]}." if flag in FLAG_TEXT else f"Note: {flag}.")
     return " ".join(lines)
 

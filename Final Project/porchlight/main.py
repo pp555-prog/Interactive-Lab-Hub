@@ -27,6 +27,7 @@ from .summary import payload, summary_line
 
 VISITS_LOG = Path(__file__).resolve().parent.parent / "visits.jsonl"   # on the Pi only; not in git
 PACKAGE_WAIT_S = 90     # how long to wait for the package after "leave it on the spot"
+REINVITE_S = 20         # someone still in view this long after a visit is invited again
 THANKS_S = 3
 
 
@@ -296,17 +297,29 @@ class Doorbell:
         self.io.say(render("package_seen"))
 
     def after_visit(self):
-        """Do not invite the same person again: wait until they leave (the button still works)."""
+        """Do not invite the same person again at once: wait until they leave, or REINVITE_S.
+
+        In a short hallway a visitor can stay in view, and on 2026-12-02 the doorbell then
+        never invited anyone again. After REINVITE_S the presence state is cleared, so a
+        person still near is invited after the normal dwell. The button always works.
+        """
         self.feedback.set("IDLE")
-        if not self.perception.presence.present:
+        presence = self.perception.presence
+        if not presence.present:
             return
+        deadline = time.monotonic() + REINVITE_S
         while True:
-            e = self.next_event(timeout=5)
+            e = self.next_event(timeout=min(5, max(0.1, deadline - time.monotonic())))
             self.feedback.set("IDLE")
             if e == "left":
                 return
             if e == "button":
                 return self.conversation(trigger="button")
+            if time.monotonic() >= deadline:
+                presence.present = False
+                presence.near_since = None
+                self.log(f"[state] still in view after {REINVITE_S} s: ready to invite again")
+                return
 
 
 def main():

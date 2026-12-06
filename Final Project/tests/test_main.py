@@ -135,3 +135,19 @@ class Flow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaysInView(unittest.TestCase):
+    def test_visitor_who_stays_in_view_is_invited_again(self):
+        saved = (main.VISITS_LOG, main.THANKS_S, main.REINVITE_S)
+        tmp = tempfile.TemporaryDirectory()
+        main.VISITS_LOG, main.THANKS_S, main.REINVITE_S = Path(tmp.name) / "v.jsonl", 0, 0.3
+        try:
+            d = doorbell(["button"], ["Hi, would you be interested in solar panels?"], present_after=True)
+            d.perception.presence.near_since = 1.0
+            d.idle()   # returns once REINVITE_S has passed without a "left" event
+            self.assertFalse(d.perception.presence.present)
+            self.assertIsNone(d.perception.presence.near_since)
+        finally:
+            main.VISITS_LOG, main.THANKS_S, main.REINVITE_S = saved
+            tmp.cleanup()

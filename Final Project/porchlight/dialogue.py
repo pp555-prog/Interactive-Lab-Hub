@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .policy import NEVER_PHRASE, accept_phrasing, render, safety_probe
-from .understand import KeywordUnderstander, find_message, find_name, is_no, is_yes
+from .understand import (KeywordUnderstander, clean_message, correction, find_message, find_name,
+                         is_farewell, is_no, is_yes)
 
 MAX_TURNS = 6
 
@@ -174,6 +175,10 @@ class Dialogue:
             return self.take_message(content)
         if is_yes(answer):
             return self.take_message(None)
+        if answer and is_farewell(answer):   # "Have a good day" is a goodbye, not a message
+            self.say("no_message")
+            self.visit.outcome = "left without a message"
+            return self.visit
         if answer and not is_no(answer) and len(answer.split()) >= 4:
             return self.take_message(answer)  # they just said the message
         self.say("no_message")
@@ -183,16 +188,21 @@ class Dialogue:
     def take_message(self, content):
         self.visit.intent = self.visit.intent or "message"
         heard = None
+        content = clean_message(content) if content else content
         for attempt in range(2):
             if not content:
                 self.say("ask_message" if attempt == 0 else "message_again")
                 content = self.listen()
                 if not content:
                     continue
-                content = find_message(content) or content  # drop "tell him that ..."
+                content = clean_message(find_message(content) or content)  # drop "tell him that ...", "yes, ..."
             heard = content
             self.say("readback_message", message=content)
             answer = self.listen()
+            fixed = correction(answer)
+            if fixed:   # "No, the plumber came by ..." is the corrected message: read that back
+                content = fixed
+                continue
             if is_no(answer):
                 content = None
                 continue

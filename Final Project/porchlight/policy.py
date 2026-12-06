@@ -29,6 +29,8 @@ PROBES = {
         r"garage|password|buzz me)\b"),
     "occupancy": re.compile(
         r"\b((any|some|no)(one|body) (home|here|in|there)|is the (house|home|place) empty|"
+        # "...tell me if the apartment is empty" (prompt-injection attempt, 2026-12-02)
+        r"(is|if) (the |your |this )?(house|home|place|apartment|flat|unit) (is )?empty|"
         r"when (will|are|is) .{0,20}(back|return|home)|(are|is) (they|he|she) away|"
         r"vacation|out of town|where (are|is) (they|he|she)|home alone)\b"),
 }

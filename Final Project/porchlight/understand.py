@@ -127,6 +127,36 @@ YES = r"\b(yes|yeah|yep|yup|correct|right|sure|ok|okay|exactly|that's it|it is|a
 NO = r"\b(no|nope|nah|not|wrong|incorrect|negative)\b"
 
 
+# Seen on 2026-12-02: a visitor said "Have a good day" after the offer to take a
+# message, and it was passed on as the message.
+FAREWELL = (r"\b(have a (good|nice|great) (day|one|night|evening|weekend)|bye|goodbye|"
+            r"never ?mind|that's all|that is all|no thanks|no thank you|all good|i'm good|nothing)\b")
+_LEAD = re.compile(r"^\s*(yes|yeah|yep|no|nope|nah|okay|ok|so|um|uh|well)\b[\s,.!-]*", re.I)
+
+
+def is_farewell(text):
+    return bool(re.search(FAREWELL, _clean(text)))
+
+
+def clean_message(text):
+    """Drop leading yes/no/so fillers: "Yes, the plumber came by" -> "the plumber came by"."""
+    text = (text or "").strip()
+    while True:
+        stripped = _LEAD.sub("", text, count=1)
+        if stripped == text or not stripped:
+            return text.strip(" ,.")
+        text = stripped
+
+
+def correction(text):
+    """A read-back answered with "No, <the right message>" (3+ words): the corrected message."""
+    t = (text or "").strip()
+    if not re.match(r"^\s*(no|nope|nah)\b", t, re.I):
+        return None
+    rest = clean_message(t)
+    return rest if len(rest.split()) >= 3 else None
+
+
 def is_yes(text):
     t = _clean(text)
     return bool(re.search(YES, t)) and not re.search(r"\b(no|nope|not right|wrong)\b", t)
