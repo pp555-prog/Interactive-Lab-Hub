@@ -2,14 +2,16 @@
 
 Adapted from Lab 3 (camera-assistant/voice.py): Silero VAD ends the turn after
 1.5 s of silence, Whisper tiny.en transcribes, Piper speaks. Changes for
-Porchlight: the "Got it." acknowledgement starts the moment the visitor stops
-talking and plays while Whisper transcribes, and every turn records timings.
+Porchlight: a short acknowledgement ("Okay.", "Mm-hm.", ...) starts the moment
+the visitor stops talking and plays while Whisper transcribes, and every turn
+records timings.
 
     python -m porchlight.voice --devices      # list audio devices
     python -m porchlight.voice --say "Hi, how can I help?"
     python -m porchlight.voice --turn         # one listen -> transcribe -> reply turn, timed
 """
 import argparse
+import random
 import time
 from math import gcd
 from pathlib import Path
@@ -17,6 +19,7 @@ from pathlib import Path
 MODELS = Path(__file__).resolve().parent.parent / "models"
 MIC_NAMES = ("USB PnP", "USB Audio", "Microphone")
 SPEAKER_NAMES = ("UACDemo", "USB Audio", "Speaker")
+ACKS = ("Okay.", "Mm-hm.", "Alright.", "Okay, one sec.")
 
 
 def resample_audio(samples, source_rate, target_rate):
@@ -76,7 +79,12 @@ class Voice:
         self.tts = tts            # optional cloud voice: text -> (float32 samples, rate)
         self.tts_failures = 0
         self.tts_error = None
-        self.ack_audio = self.synthesize("Got it.")
+        # one fixed "Got it." every turn sounded mechanical (Pablo, 2026-12-07): a few
+        # short neutral fillers, rendered once in the doorbell's voice, never the same
+        # one twice in a row. Neutral because the reply after it may be "Sorry, I
+        # didn't catch that".
+        self.ack_audio = [self.synthesize(t) for t in ACKS]
+        self.last_ack = None
         self.timings = []  # one dict per turn
 
     # --- output -----------------------------------------------------------
@@ -132,7 +140,9 @@ class Voice:
         return first
 
     def ack(self):
-        self.sd.play(self.ack_audio, samplerate=self.output_rate, device=self.output)  # no wait
+        choices = [i for i in range(len(self.ack_audio)) if i != self.last_ack] or [0]
+        self.last_ack = random.choice(choices)
+        self.sd.play(self.ack_audio[self.last_ack], samplerate=self.output_rate, device=self.output)  # no wait
 
     # --- input ------------------------------------------------------------
     def record_turn(self, wait_for_speech=8.0, max_turn=30.0):

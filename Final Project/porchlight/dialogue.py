@@ -174,7 +174,8 @@ class Dialogue:
         if content:
             return self.take_message(content)
         if is_yes(answer):
-            return self.take_message(None)
+            rest = clean_message(answer)   # "Yes, Sam came by about the bike" holds the message
+            return self.take_message(rest if rest and len(rest.split()) >= 4 else None)
         if answer and is_farewell(answer):   # "Have a good day" is a goodbye, not a message
             self.say("no_message")
             self.visit.outcome = "left without a message"

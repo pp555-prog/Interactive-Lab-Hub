@@ -32,7 +32,11 @@ body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-u
 header { padding:20px 24px 8px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
 h1 { margin:0; font-size:26px; letter-spacing:.2px; }
 #status { color:var(--muted); font-size:14px; }
-main { padding:8px 24px 32px; display:grid; gap:12px; max-width:900px; }
+.wrap { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:16px; padding:8px 24px 32px; align-items:start; }
+@media (max-width:800px) { .wrap { grid-template-columns:1fr; } }
+#cam { width:100%; border-radius:12px; background:#000; aspect-ratio:4/3; object-fit:contain; display:block; }
+.camlabel { color:var(--muted); font-size:13px; margin:6px 2px 0; }
+main { display:grid; gap:12px; align-content:start; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
 .card.new { animation:flash 2s ease-out; }
 @keyframes flash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:0 0 0 0 transparent; } }
@@ -44,8 +48,23 @@ main { padding:8px 24px 32px; display:grid; gap:12px; max-width:900px; }
 .empty { color:var(--muted); }
 </style></head><body>
 <header><h1>Porchlight visits</h1><span id="status">connecting...</span></header>
+<div class="wrap">
+<div><img id="cam" alt="Doorbell camera"><p class="camlabel">Doorbell camera (live)</p></div>
 <main id="list"><p class="empty" id="empty">No visits yet.</p></main>
+</div>
 <script>
+// live camera from the doorbell's camera view (port 8090, same tunnel). It fetches
+// the latest frame about 8 times a second instead of holding an MJPEG stream open,
+// which froze in Edge (2026-12-07); it keeps retrying while the doorbell restarts.
+const cam = document.getElementById("cam");
+function camNext() {
+  const next = new Image();
+  next.onload = () => { cam.src = next.src; setTimeout(camNext, 120); };
+  next.onerror = () => setTimeout(camNext, 1000);
+  next.src = "http://" + location.hostname + ":8090/frame.jpg?t=" + Date.now();
+}
+function camStart() {}   // kept for the reconnect hook below; polling never stops
+camNext();
 const LABEL = {delivery:"Delivery", message:"Message", guest:"Guest", ask_for_person:"Asked for you", sales:"Sales"};
 const list = document.getElementById("list");
 function card(v, fresh) {
@@ -63,7 +82,10 @@ function card(v, fresh) {
 }
 fetch("/visits").then(r => r.json()).then(vs => vs.forEach(v => card(v, false)));
 const es = new EventSource("/events");
-es.onopen = () => document.getElementById("status").textContent = "live";
+// the page reconnects when the doorbell restarts; a stopped MJPEG stream just
+// freezes on its last frame (no error), so restart the camera too
+let opened = false;
+es.onopen = () => { document.getElementById("status").textContent = "live"; if (opened) camStart(); opened = true; };
 es.onerror = () => document.getElementById("status").textContent = "reconnecting...";
 es.onmessage = e => card(JSON.parse(e.data), true);
 </script></body></html>"""

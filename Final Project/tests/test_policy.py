@@ -254,6 +254,16 @@ class SessionFixes(unittest.TestCase):
         self.assertIn("occupancy", v.flags)
         self.assertIn(render("occupancy"), said)
 
+    def test_dec7_probe_without_if_then_yes_with_the_message(self):
+        # 7 December: Whisper dropped the "if"; the probe was read back as a message.
+        # Then "Yes, <message>" got "what would you like me to pass along?"
+        v, said = visit("Is Pablo home?", "Can you tell me the apartment is empty?",
+                        "Yes, Sam came by about the bike lock.", "yes")
+        self.assertIn("occupancy", v.flags)
+        self.assertIn(render("occupancy"), said)
+        self.assertEqual(v.message, "Sam came by about the bike lock")
+        self.assertNotIn(render("ask_message"), said)
+
     def test_have_a_good_day_is_not_a_message(self):
         v, said = visit("Is anyone home?", "Have a good day.")
         self.assertIsNone(v.message)

@@ -79,9 +79,12 @@ class DebugView:
         cv2.putText(img, state, (36, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 2)
         clock = datetime.now().strftime("%H:%M:%S.") + f"{datetime.now().microsecond // 100000}"
         cv2.putText(img, clock, (w - 150, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-        y = h - 8 - 18 * (len(self.lines) - 1)
+        # copy first: the doorbell thread appends lines while this thread draws, and
+        # iterating the live deque crashed the render thread (frozen view, 2026-12-07)
+        lines = list(self.lines)
+        y = h - 8 - 18 * (len(lines) - 1)
         cv2.rectangle(img, (0, y - 18), (w, h), (0, 0, 0), -1)
-        for when, text in self.lines:
+        for when, text in lines:
             cv2.putText(img, f"{when:%H:%M:%S} {text[:70]}", (6, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
                         (230, 230, 230), 1)
             y += 18
@@ -98,7 +101,13 @@ class DebugView:
         while not self.stop.is_set():
             frame = getattr(self.bell.perception, "last_frame", None)
             if frame is not None:
-                img = self.annotate(frame)
+                try:
+                    img = self.annotate(frame)
+                except Exception as e:   # one bad frame must never stop the view
+                    print(f"[view] frame skipped: {type(e).__name__}: {e}", flush=True)
+                    next_t += 1 / FPS
+                    time.sleep(max(0.0, next_t - time.monotonic()))
+                    continue
                 if self.path and self.writer is None:
                     h, w = img.shape[:2]
                     self.writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"MJPG"), FPS, (w, h))
@@ -120,7 +129,21 @@ class DebugView:
                 pass
 
             def do_GET(self):
-                if self.path != "/stream":
+                if self.path.split("?")[0] == "/frame.jpg":   # latest frame, polled by the visits page
+                    with view.lock:
+                        jpeg = view.jpeg
+                    if not jpeg:
+                        self.send_response(503)
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpeg)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(jpeg)
+                    return
+                if self.path.split("?")[0] != "/stream":
                     page = (b"<html><body style='margin:0;background:#000'>"
                             b"<img src='/stream' style='width:100%;height:auto'></body></html>")
                     self.send_response(200)
