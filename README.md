@@ -2,9 +2,9 @@
 
 **Pablo Peñalba Lázaro | Cornell Tech | Fall 2026**
 
-A growing portfolio of hands-on projects exploring the intersection of **embedded systems, physical computing, human–computer interaction, and intelligent devices**.
+A portfolio of hands-on projects exploring the intersection of **embedded systems, physical computing, human–computer interaction, and intelligent devices**.
 
-Developed as part of *CS 5424 – Developing & Designing Interactive Devices* at Cornell Tech, this repository documents my progression from foundational electronics and hardware prototyping to integrated systems that sense their environments and respond through physical interactions.
+Developed as part of *CS 5424 – Developing & Designing Interactive Devices* at Cornell Tech, this repository documents my progression from foundational electronics and hardware prototyping to integrated systems that sense their environments and respond through physical interactions, ending with an edge-AI doorbell built as the final project.
 
 The broader objective is to understand how hardware and software work together to enable increasingly intelligent, context-aware, and autonomous physical devices.
 
@@ -27,7 +27,8 @@ The broader objective is to understand how hardware and software work together t
 - Hardware–software integration
 - State-based interaction logic
 - Experimental testing, debugging, and performance evaluation
-- Exploration of local AI inference on embedded systems
+- Local AI on embedded systems: speech recognition, text-to-speech, object and hand detection
+- Language models behind fixed rules, and messaging between devices over MQTT
 
 ## Projects & Labs
 
@@ -41,7 +42,15 @@ The broader objective is to understand how hardware and software work together t
 | Lab 6 – Little Interactions Everywhere | Distributed interaction over MQTT: a three-player mouse game (group project) | [View Lab](Lab%206/) |
 | Final Project – Porchlight Concierge | An edge-AI doorbell that resolves routine visits on its own: deliveries, guests, messages and sales visits, with safety rules no model can override | [View Project](Final%20Project/) |
 
-## Featured Prototype: Thirst Nudge
+## Final Project: Porchlight Concierge
+
+An edge-AI doorbell on a Raspberry Pi 5. A visitor waves at the camera, says why they came, and the doorbell handles routine visits on its own: it confirms deliveries with a sensor at the package spot, redirects packages for the wrong unit, greets expected guests, takes messages and reads them back, and turns away sales visits. A language model only interprets what the visitor said; fixed rules decide what happens. Questions about whether anyone is home, or requests for a door code, are refused by those rules, and none got an answer in testing. The homeowner sees each visit on a private page.
+
+Tested in a recorded session and in a class demo with 22 conversations. The project page documents the plan, design process, results, limitations and how to rebuild it.
+
+[Explore the final project](Final%20Project/)
+
+## Featured Lab Prototype: Thirst Nudge
 
 **Lab 4 – Sensor-Driven Physical Interaction**
 
@@ -81,10 +90,10 @@ Each lab includes documentation of the implementation, technical challenges, des
 
 I'm particularly interested in **Physical AI and edge intelligence**—systems that combine local perception, embedded computing, autonomous decision-making, and natural human interaction.
 
-Future work will explore how machine learning and multimodal AI can extend these foundations toward physical devices capable of interpreting their surroundings and responding intelligently.
+The final project moved in that direction. Next I would like to explore how machine learning and multimodal AI can give physical devices a better understanding of their surroundings, while keeping their behavior predictable and safe.
 
 ---
 
-*This repository is an ongoing learning and prototyping portfolio developed at Cornell Tech. Projects and documentation will continue to evolve throughout the semester.*
+*This repository is the learning and prototyping portfolio I developed at Cornell Tech in Fall 2026. All labs and the final project are complete.*
 
 
